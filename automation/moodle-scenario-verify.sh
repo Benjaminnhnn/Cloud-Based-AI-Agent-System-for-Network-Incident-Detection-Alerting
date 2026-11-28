@@ -16,10 +16,11 @@ case "$scenario" in
   RES-01) alert_name=MoodleNodeCpuHigh ;;
   NET-01) alert_name=MoodleSyntheticTransactionFailed ;;
   CON-01) alert_name=MoodleWebContainerMissing ;;
+  SEC-02) alert_name=MoodleSyntheticTransactionFailed ;;
   BIZ-01) alert_name=MoodleMaintenanceModeStuck ;;
   BIZ-02) alert_name=MoodleAdhocTaskQueueStuck ;;
   *)
-    echo "Scenario must be one of the six agent-executable thesis scenarios: BIZ-01, BIZ-02, CON-01, DB-01, RES-01, NET-01 (SEC-01 is human-only)." >&2
+    echo "Scenario must be one of the six agent-executable thesis scenarios: BIZ-01, BIZ-02, CON-01, DB-01, RES-01, NET-01 (SEC-01 is human-only), or the AIHS-only SEC-02." >&2
     exit 64
     ;;
 esac
@@ -156,6 +157,15 @@ case "$scenario" in
       remote moodle-app-b 'test "$(sudo docker inspect --format "{{.State.Running}} {{.State.Health.Status}}" release-moodle-web-1)" = "true healthy"'
     run_check both_alb_targets_healthy \
       'Every expected Moodle ALB target (from Terraform nodes) is registered and healthy' check_all_expected_alb_targets_healthy
+    ;;
+  SEC-02)
+    # AIHS only (not a thesis7 scenario).
+    run_check fixture_directory_mode_restored \
+      'The shared synthetic-fixtures directory has its reviewed 0770 mode' \
+      remote moodle-app-a "test \"\$(sudo stat --format=%a '$moodledata_path/synthetic-fixtures')\" = 770"
+    run_check efs_mount_metric_is_one \
+      'Prometheus reports the Moodle EFS mount available on moodle-app-a' \
+      remote monitor-ai-01 'curl --fail --silent --get --data-urlencode '\''query=moodle_efs_mount_available{job="moodle_node",instance="moodle-app-a"} == 1'\'' http://127.0.0.1:9090/api/v1/query | jq -e '\''.data.result | length > 0'\'' >/dev/null'
     ;;
   BIZ-01)
     run_check moodle_cli_maintenance_disabled \

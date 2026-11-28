@@ -56,8 +56,6 @@ def audit_types(rec):
 # ---------------------------------------------------------------------------------------------- happy paths
 @pytest.mark.parametrize("scenario", h.LIVE_SCENARIOS)
 def test_c3_chain_resolves_only_through_verifier_attestation(tmp_path, scenario):
-    if scenario == "SEC-02":
-        pytest.skip("SEC-02 was retired from the action catalog on develop (thesis7 = 7 scenarios); restore its shadow-only catalog entry to re-enable")
     rec = run(tmp_path, scenario, "C3")
     assert rec["outcome"] == "RESOLVED_BY_VERIFIER" and rec["resolved"] is True
     assert rec["resolved_by"] == "independent_verifier_attestation"

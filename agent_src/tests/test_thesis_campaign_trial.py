@@ -181,7 +181,8 @@ def test_ansible_is_verified_from_the_same_settled_state_as_the_agent(tmp_path: 
 def test_settle_waits_for_the_alert_each_recovery_contract_checks() -> None:
     # DB-01 is detected by MoodleNodeRdsTcpFailed, but its contract requires
     # MoodleSyntheticTransactionFailed to be clear, which resolves later.
-    assert set(runner.CONTRACT_ALERTS) == thesis_profile.AI_LIVE_EXECUTION_SCENARIOS
+    # SEC-02 is an AIHS-only contract in the same verifier script, not a thesis scenario.
+    assert set(runner.CONTRACT_ALERTS) - {"SEC-02"} == thesis_profile.AI_LIVE_EXECUTION_SCENARIOS
     assert runner.CONTRACT_ALERTS["DB-01"] == "MoodleSyntheticTransactionFailed"
     assert thesis_profile.THESIS_SCENARIOS["DB-01"].alert_name == "MoodleNodeRdsTcpFailed"
     assert 'alertname=~\\"__ALERT__\\"' in runner.SETTLE_SCRIPT

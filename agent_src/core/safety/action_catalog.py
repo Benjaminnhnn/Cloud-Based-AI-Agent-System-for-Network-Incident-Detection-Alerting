@@ -74,6 +74,11 @@ _ACTION_TYPES: dict[str, ActionType] = {
     "restart_moodle_cron_service": ActionType.START_CONTAINER,
     "reconcile_biz02_cron_baseline": ActionType.START_CONTAINER,
     "verify_moodle_cron_running": ActionType.READ_HEALTH,
+    # SEC-02 (AIHS only): not one of the seven thesis scenarios; kept so the
+    # AIHS C0-C3 campaign can be replayed against develop.
+    "restore_fixture_directory_mode": ActionType.RESTORE_MOODLEDATA_PERMISSION,
+    "reconcile_sec02_safe_baseline": ActionType.RESTORE_MOODLEDATA_PERMISSION,
+    "verify_efs_write": ActionType.READ_HEALTH,
 }
 
 _TARGET_RESOURCE_TYPES: dict[str, set[ResourceType]] = {
@@ -111,6 +116,10 @@ _TARGET_RESOURCE_TYPES: dict[str, set[ResourceType]] = {
     "restart_moodle_cron_service": {ResourceType.APPLICATION, ResourceType.CONTAINER},
     "reconcile_biz02_cron_baseline": {ResourceType.APPLICATION, ResourceType.CONTAINER},
     "verify_moodle_cron_running": {ResourceType.APPLICATION, ResourceType.CONTAINER},
+    # SEC-02 (AIHS only)
+    "restore_fixture_directory_mode": {ResourceType.VOLUME},
+    "reconcile_sec02_safe_baseline": {ResourceType.VOLUME},
+    "verify_efs_write": {ResourceType.VOLUME},
 }
 
 
@@ -138,6 +147,13 @@ _S3_3_STAGING_EXECUTION_SCOPES: dict[str, dict[str, str]] = {
         "reconcile_con01_safe_baseline": "moodle-app-b",
         "wait_for_alb_target_health": "moodle-app-b",
     },
+    # SEC-02 is not a thesis7 scenario (no ground truth in evaluation/ground_truth/moodle);
+    # it stays approval-gated on staging for the AIHS C0-C3 campaign only.
+    "SEC-02": {
+        "restore_fixture_directory_mode": "moodledata_synthetic_fixture_directory",
+        "reconcile_sec02_safe_baseline": "moodledata_synthetic_fixture_directory",
+        "verify_efs_write": "moodle-synthetic-transaction",
+    },
 }
 
 # Business / Infrastructure workflow scenarios permitted for staging execution.
@@ -164,6 +180,10 @@ MOODLE_7_SCENARIO_IDS: tuple[str, ...] = (
     "NET-01",
     "SEC-01",
 )
+
+# Not thesis7 scenarios. SEC-02 keeps its approval-gated staging path only so
+# the AIHS C0-C3 campaign can be replayed; it has no thesis ground truth.
+AIHS_ONLY_SCENARIO_IDS: tuple[str, ...] = ("SEC-02",)
 
 
 # ---------------------------------------------------------------------------
@@ -451,6 +471,42 @@ class ActionCatalog:
             CatalogEntry(
                 action_id="verify_node_cpu_recovers",
                 description="Probe node CPU metrics to verify recovery.",
+                adapter="probe",
+                permission=_verifier_staging_ro,
+                blast_radius="LOW",
+                is_reversible=True,
+                rollback_action=None,
+                idempotent=True,
+                forbidden_in_production=False,
+            ),
+            # SEC-02 (AIHS only; not a thesis7 scenario)
+            CatalogEntry(
+                action_id="restore_fixture_directory_mode",
+                description="Restore correct directory permissions on moodledata.",
+                adapter="ansible",
+                permission=_executor_staging,
+                blast_radius="LOW",
+                is_reversible=True,
+                rollback_action="reconcile_sec02_safe_baseline",
+                idempotent=True,
+                forbidden_in_production=True,
+            ),
+            CatalogEntry(
+                action_id="reconcile_sec02_safe_baseline",
+                description="Re-apply the reviewed SEC-02 safe baseline after partial execution.",
+                action_type=ActionType.RESTORE_MOODLEDATA_PERMISSION,
+                adapter="ansible",
+                permission=_executor_staging,
+                blast_radius="LOW",
+                is_reversible=True,
+                rollback_action="restore_fixture_directory_mode",
+                idempotent=True,
+                forbidden_in_production=True,
+                valid_target_resource_types=[ResourceType.VOLUME],
+            ),
+            CatalogEntry(
+                action_id="verify_efs_write",
+                description="Test write access to the EFS moodledata mount.",
                 adapter="probe",
                 permission=_verifier_staging_ro,
                 blast_radius="LOW",

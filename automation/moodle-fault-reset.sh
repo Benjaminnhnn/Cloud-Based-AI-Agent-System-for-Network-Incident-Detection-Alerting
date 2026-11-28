@@ -7,7 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/moodle-fault-com
 scenario="${1:-}"
 validate_scenario "$scenario"
 case "$scenario" in
-  BIZ-01|BIZ-02|CON-01|DB-01|RES-01|NET-01|SEC-01) ;;
+  BIZ-01|BIZ-02|CON-01|DB-01|RES-01|NET-01|SEC-01|SEC-02) ;;
   *)
     echo "Refusing live reset for $scenario: its injector/reset pair has not been reviewed against the Moodle staging ground truth." >&2
     exit 77
@@ -77,6 +77,10 @@ case "$scenario" in
       '\'' "$started"
     '
     wait_for_prometheus_query 'max(moodle_adhoc_tasks_overdue_count{job="moodle_node"}) == 0' 300
+    ;;
+
+  SEC-02)
+    remote moodle-app-a "sudo install -d -o 1000 -g 1000 -m 0770 '$moodledata_path/synthetic-fixtures' && sudo chown 1000:1000 '$moodledata_path/synthetic-fixtures' && sudo chmod 0770 '$moodledata_path/synthetic-fixtures'"
     ;;
 
   SEC-01)

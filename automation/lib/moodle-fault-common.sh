@@ -59,9 +59,9 @@ load_moodle_environment() {
 
 validate_scenario() {
   case "${1:-}" in
-    BIZ-01|BIZ-02|CON-01|DB-01|RES-01|NET-01|SEC-01) ;;
+    BIZ-01|BIZ-02|CON-01|DB-01|RES-01|NET-01|SEC-01|SEC-02) ;;
     *)
-      echo "Scenario must be one of the thesis scenarios: BIZ-01, BIZ-02, CON-01, DB-01, RES-01, NET-01, SEC-01" >&2
+      echo "Scenario must be one of the thesis scenarios: BIZ-01, BIZ-02, CON-01, DB-01, RES-01, NET-01, SEC-01 (or the AIHS-only SEC-02)" >&2
       exit 64
       ;;
   esac
@@ -71,7 +71,7 @@ scenario_hosts() {
   case "${1:-}" in
     DB-01|NET-01) printf '%s\n' moodle-app-a moodle-app-b ;;
     RES-01|CON-01) printf '%s\n' moodle-app-b ;;
-    BIZ-01|BIZ-02) printf '%s\n' moodle-app-a ;;
+    SEC-02|BIZ-01|BIZ-02) printf '%s\n' moodle-app-a ;;
     # The SEC-01 fault is an AWS security-group rule; its marker is local.
     SEC-01) return 0 ;;
     *) echo "Scenario has no live-drill marker scope: ${1:-}" >&2; return 64 ;;

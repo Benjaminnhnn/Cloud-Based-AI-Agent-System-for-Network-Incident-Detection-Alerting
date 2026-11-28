@@ -27,6 +27,7 @@ fault_db01_tagged_rule=0
 fault_res01_cpu_fixture_running=0
 fault_net01_hosts_override=0
 fault_con01_web_stopped=0
+fault_sec02_fixture_mode_zero=0
 cli_maintenance_enabled=0
 upgrade_in_progress=0
 cron_running=0
@@ -68,6 +69,13 @@ if (( web_running == 1 )) && [[ "$db_host" =~ ^[A-Za-z0-9.-]{1,253}$ ]] &&
 fi
 if (( web_exists == 1 && web_running == 0 )); then
   fault_con01_web_stopped=1
+fi
+# SEC-02 (AIHS only): the synthetic fixture directory on shared EFS has mode 0000.
+fixture_path=/mnt/efs/moodledata/synthetic-fixtures
+if [[ "$(findmnt --noheadings --output FSTYPE --target /mnt/efs/moodledata 2>/dev/null || true)" =~ ^(nfs4|efs)$ ]] &&
+  [[ -d "$fixture_path" ]] &&
+  [[ "$(stat -c '%u:%g:%a' "$fixture_path" 2>/dev/null || true)" == '1000:1000:0' ]]; then
+  fault_sec02_fixture_mode_zero=1
 fi
 
 if (( web_running == 1 )); then
@@ -207,6 +215,9 @@ printf '%s\n' \
   '# HELP moodle_fault_net01_hosts_override Whether the exact NET-01 hosts override is present.' \
   '# TYPE moodle_fault_net01_hosts_override gauge' \
   "moodle_fault_net01_hosts_override $fault_net01_hosts_override" \
+  '# HELP moodle_fault_sec02_fixture_mode_zero Whether the exact synthetic fixture directory has the SEC-02 mode 0000.' \
+  '# TYPE moodle_fault_sec02_fixture_mode_zero gauge' \
+  "moodle_fault_sec02_fixture_mode_zero $fault_sec02_fixture_mode_zero" \
   '# HELP moodle_fault_con01_web_stopped Whether the existing reviewed Moodle web container is stopped.' \
   '# TYPE moodle_fault_con01_web_stopped gauge' \
   "moodle_fault_con01_web_stopped $fault_con01_web_stopped" \

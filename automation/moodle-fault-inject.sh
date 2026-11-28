@@ -7,7 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/moodle-fault-com
 scenario="${1:-}"
 validate_scenario "$scenario"
 case "$scenario" in
-  BIZ-01|BIZ-02|CON-01|DB-01|RES-01|NET-01|SEC-01) ;;
+  BIZ-01|BIZ-02|CON-01|DB-01|RES-01|NET-01|SEC-01|SEC-02) ;;
   *)
     echo "Refusing live injection for $scenario: no reviewed injector/reset pair is available. Other scenarios remain offline/shadow-only." >&2
     exit 77
@@ -100,6 +100,16 @@ case "$scenario" in
         \core\task\manager::queue_adhoc_task($task);
       '\'' || { rc=$?; echo "BIZ-02 ad-hoc task queueing in release-moodle-web-1 failed (php exit $rc)" >&2; exit "$rc"; }
     '
+    ;;
+
+  SEC-02)
+    # AIHS only (not a thesis7 scenario): mode 0000 on the shared synthetic fixture directory.
+    remote moodle-app-a "
+      set -eu
+      sudo install -d -o 1000 -g 1000 -m 0770 '$moodledata_path/synthetic-fixtures'
+      sudo chmod 0000 '$moodledata_path/synthetic-fixtures'
+      test \"\$(sudo stat -c '%a' '$moodledata_path/synthetic-fixtures')\" = 0
+    "
     ;;
 
   SEC-01)

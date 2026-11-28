@@ -61,6 +61,7 @@ def test_verifier_requires_unique_executed_audit_receipt(tmp_path: Path) -> None
 def test_live_contracts_match_all_reviewed_staging_verification_scenarios() -> None:
     assert set(verifier._SCENARIO_RELATED_CHECKS) == {
         "BIZ-01", "BIZ-02", "CON-01", "DB-01", "RES-01", "NET-01",
+        "SEC-02",  # AIHS only
     }
     assert "SEC-01" not in verifier._ALL_VERIFIED_SCENARIOS
     for scenario_id in verifier._SCENARIO_RELATED_CHECKS:

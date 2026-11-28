@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from core.safety.action_catalog import AIHS_ONLY_SCENARIO_IDS
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 INJECTOR = REPO_ROOT / "automation" / "moodle-fault-inject.sh"
@@ -95,7 +97,7 @@ def test_live_verifier_scenarios_match_the_reviewed_injector_reset_set() -> None
         re.findall(r"^\s*((?:DB|RES|NET|CON|SEC|BIZ)-\d{2})\)\s+alert_name=", source, re.MULTILINE)
     )
 
-    assert verifier_scenarios == LIVE_SCENARIOS
+    assert verifier_scenarios == LIVE_SCENARIOS | set(AIHS_ONLY_SCENARIO_IDS)
     assert verifier_scenarios.isdisjoint(HUMAN_ONLY_SCENARIOS)
 
 

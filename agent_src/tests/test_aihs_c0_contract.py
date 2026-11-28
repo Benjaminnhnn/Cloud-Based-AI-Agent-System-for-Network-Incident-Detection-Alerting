@@ -128,7 +128,6 @@ class C0ContractTest(unittest.TestCase):
 
     # --- mapping draft ---------------------------------------------------------------------
 
-    @unittest.skip("SEC-02 was retired from the action catalog on develop (thesis7 = 7 scenarios); restore its shadow-only catalog entry to re-enable")
     def test_draft_mapping_has_no_review_and_matches_catalog(self):
         self.assertEqual(self.mapping.review_status, "draft_pending_domain_review")
         self.assertFalse([e for e in self.mapping.actions if e.status in {"shadow_reviewed", "live_reviewed"}])
@@ -161,7 +160,6 @@ class C0ContractTest(unittest.TestCase):
 
     # --- adapter -> Gate ---------------------------------------------------------------------
 
-    @unittest.skip("SEC-02 was retired from the action catalog on develop (thesis7 = 7 scenarios); restore its shadow-only catalog entry to re-enable")
     def test_every_mutating_action_reaches_gate_and_requires_approval_without_dispatch(self):
         for action in MUTATING:
             row, context = proposal(action), self.context(action)

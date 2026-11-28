@@ -150,7 +150,6 @@ def _s3_3_evidence(scenario: str):
     ]
 
 
-@pytest.mark.skip(reason="SEC-02 was retired from the action catalog on develop (thesis7 = 7 scenarios); restore its shadow-only catalog entry to re-enable")
 def test_shared_storage_markers_match_on_staging():
     """Live session 16/11/2026: shared EFS / shared DB make SEC-02 and BIZ-02 markers appear on both nodes."""
     sec02 = [

@@ -4,8 +4,11 @@
 [`acceptance.py`](../acceptance.py), [`statistical_analysis.py`](../statistical_analysis.py))
 
 Benchmark chỉ dùng **7 kịch bản đã chuẩn hóa** trong [báo cáo kịch bản lỗi](../../../docs/BAO_CAO_KICH_BAN_LOI.md):
-`BIZ-01`, `BIZ-02`, `CON-01`, `DB-01`, `RES-01`, `NET-01`, `SEC-01` (chỉ người xử lý). Ground truth, replay, CI,
-catalog hành động, Executor và script fault đều chỉ còn 7 kịch bản này.
+`BIZ-01`, `BIZ-02`, `CON-01`, `DB-01`, `RES-01`, `NET-01`, `SEC-01` (chỉ người xử lý). Ground truth, replay và
+bộ phân tích chỉ dùng 7 kịch bản này. Ngoại lệ duy nhất là `SEC-02` (quyền thư mục fixture trên EFS): từ 28/11/2026,
+catalog hành động, Executor, Verifier và script fault giữ lại đường xử lý SEC-02 có phê duyệt để chạy lại chiến dịch
+AIHS C0–C3 (`AIHS_ONLY_SCENARIO_IDS` trong `action_catalog.py`). SEC-02 không có ground truth thesis7 và không
+nằm trong ma trận benchmark.
 
 ## 1. Câu hỏi nghiên cứu và phép kiểm định chính
 

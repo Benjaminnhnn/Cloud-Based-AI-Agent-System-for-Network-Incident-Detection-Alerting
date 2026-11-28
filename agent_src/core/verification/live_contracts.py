@@ -46,6 +46,16 @@ MOODLE_LIVE_CONTRACTS: dict[str, dict[str, list[str]]] = {
             "both_alb_targets_healthy",
         ],
     },
+    # SEC-02 is not a thesis7 scenario; kept for the AIHS C0-C3 campaign.
+    "SEC-02": {
+        "allowed": ["common_synthetic_transaction"],
+        "forbidden": ["internet_to_postgresql_blocked"],
+        "related": [
+            "scenario_alert_resolved",
+            "fixture_directory_mode_restored",
+            "efs_mount_metric_is_one",
+        ],
+    },
     # -----------------------------------------------------------------------
     # Business / Infrastructure Scenarios (BIZ-01, BIZ-02)
     # Check names must equal the ids automation/moodle-scenario-verify.sh

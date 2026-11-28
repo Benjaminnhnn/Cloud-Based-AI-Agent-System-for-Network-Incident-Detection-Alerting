@@ -207,6 +207,14 @@
       "hosts": [
         "moodle-app-a"
       ]
+    },
+    "moodledata_synthetic_fixture_directory": {
+      "resource_ids": [
+        "moodledata-volume"
+      ],
+      "hosts": [
+        "moodle-app-a"
+      ]
     }
   },
   "scenario_capabilities": {

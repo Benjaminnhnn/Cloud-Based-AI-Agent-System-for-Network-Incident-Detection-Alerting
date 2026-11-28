@@ -38,6 +38,7 @@ _ALL_QUERY_IDS = (
     "moodle_fault_res01_cpu_fixture_running",
     "moodle_fault_net01_hosts_override",
     "moodle_fault_con01_web_stopped",
+    "moodle_fault_sec02_fixture_mode_zero",  # SEC-02, AIHS only
     # Business / Infrastructure workflow query IDs (BIZ-01, BIZ-02)
     "moodle_cli_maintenance_mode_enabled",
     "moodle_upgrade_in_progress",
@@ -595,8 +596,21 @@ def diagnose_moodle_alert(alert_name: str, evidence: list[Any]) -> dict[str, Any
             and status["moodle_efs_mount"] == 1
             and status["moodle_synthetic_success"] == 0
         )
-        if net01_exact:
-            marker_query = "moodle_fault_net01_hosts_override"
+        # SEC-02 (AIHS only): the fixture directory lives on the EFS volume both nodes mount, so on
+        # staging both nodes report the mode-0000 marker; a node-local volume reports it on node A only.
+        sec02_exact = (
+            (exact_instances("moodle_fault_sec02_fixture_mode_zero", {"moodle-app-a": 1.0, "moodle-app-b": 1.0})
+             or exact_instances("moodle_fault_sec02_fixture_mode_zero", {"moodle-app-a": 1.0, "moodle-app-b": 0.0}))
+            and status["moodle_rds_tcp_probe"] == 1
+            and status["moodle_public_probe"] == 1
+            and status["moodle_efs_mount"] == 1
+            and status["moodle_synthetic_success"] == 0
+        )
+        if net01_exact != sec02_exact:
+            marker_query = (
+                "moodle_fault_net01_hosts_override" if net01_exact
+                else "moodle_fault_sec02_fixture_mode_zero"
+            )
             result["confidence"] = 0.8
             result["evidence_refs"] = sorted(set(
                 result["evidence_refs"] + refs_by_query[marker_query]

@@ -37,6 +37,8 @@ _SCENARIO_RELATED_CHECKS = {
     "RES-01": ["named_cpu_fixture_absent"],
     "NET-01": ["moodle-app-a_database_dns", "moodle-app-b_database_dns", "both_alb_targets_healthy"],
     "CON-01": ["moodle_app_b_container_healthy", "both_alb_targets_healthy"],
+    # SEC-02 is not a thesis7 scenario; kept for the AIHS C0-C3 campaign.
+    "SEC-02": ["fixture_directory_mode_restored", "efs_mount_metric_is_one"],
     "BIZ-01": ["moodle_cli_maintenance_disabled", "student_course_view_http_200"],
     "BIZ-02": ["moodle_cron_service_active", "overdue_adhoc_tasks_zero"],
 }

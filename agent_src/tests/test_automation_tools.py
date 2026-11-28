@@ -190,6 +190,11 @@ def test_safe_executor_compensation_ids_match_operator_approval_and_forced_comma
             "start_reviewed_compose_service": ("moodle-app-b", ("b",)),
             "reconcile_con01_safe_baseline": ("moodle-app-b", ("b",)),
         },
+        # AIHS-only (not a thesis7 scenario)
+        "SEC-02": {
+            "restore_fixture_directory_mode": ("moodledata_synthetic_fixture_directory", ("a",)),
+            "reconcile_sec02_safe_baseline": ("moodledata_synthetic_fixture_directory", ("a",)),
+        },
         "BIZ-01": {
             "disable_moodle_cli_maintenance_mode": ("staging_moodle_app", ("a",)),
             "enable_moodle_cli_maintenance_mode": ("staging_moodle_app", ("a",)),

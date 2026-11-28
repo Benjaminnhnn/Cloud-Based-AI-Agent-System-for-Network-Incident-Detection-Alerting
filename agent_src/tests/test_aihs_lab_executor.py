@@ -38,7 +38,6 @@ def test_cost_ladder_order_is_the_locked_decision():
     assert set(action_ladder.PREDICTOR_CLASSES) == set(ladder) and len(ladder) == 8
 
 
-@pytest.mark.skip(reason="SEC-02 was retired from the action catalog on develop (thesis7 = 7 scenarios); restore its shadow-only catalog entry to re-enable")
 def test_catalog_matches_staging_executor_keys_and_nodes():
     staging = staging_catalog()
     for key, nodes in lab_executor.CATALOG.items():

@@ -90,7 +90,8 @@ def test_remove_named_cpu_load_container_is_low(catalog: ActionCatalog) -> None:
 
 def test_catalog_holds_no_action_for_retired_scenarios(catalog: ActionCatalog) -> None:
     for retired in (
-        "remove_netem_rules", "restore_moodledata_ownership", "restore_fixture_directory_mode",
+        # restore_fixture_directory_mode is kept for the AIHS-only SEC-02 (AIHS_ONLY_SCENARIO_IDS).
+        "remove_netem_rules", "restore_moodledata_ownership",
         "restore_database_connection_capacity", "restore_moodle_apache_router", "remove_named_disk_fixture",
     ):
         assert catalog.lookup(retired) is None, retired
@@ -182,6 +183,10 @@ def test_s3_3_execution_catalog_contains_only_reviewed_s3_2_pairs() -> None:
         "start_reviewed_compose_service",
         "reconcile_con01_safe_baseline",
         "wait_for_alb_target_health",
+        # AIHS-only SEC-02 (not a thesis7 scenario)
+        "restore_fixture_directory_mode",
+        "reconcile_sec02_safe_baseline",
+        "verify_efs_write",
     }
 
 
@@ -230,8 +235,8 @@ def test_full_catalog_all_mutations_have_reciprocal_rollback_action() -> None:
         )
         if not entry.permission.read_only
     }
-    # 4 S3.3 pairs (8) + 2 Business pairs (4) + 3 ERPNext pairs (6)
-    assert len(reviewed_mutation_ids) == 18
+    # 4 S3.3 pairs (8) + AIHS-only SEC-02 pair (2) + 2 Business pairs (4) + 3 ERPNext pairs (6)
+    assert len(reviewed_mutation_ids) == 20
     for action_id in reviewed_mutation_ids:
         entry = full.lookup(action_id)
         assert entry is not None
