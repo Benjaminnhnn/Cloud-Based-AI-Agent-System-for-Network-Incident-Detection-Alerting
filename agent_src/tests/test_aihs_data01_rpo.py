@@ -98,10 +98,29 @@ def test_node_tool_is_scoped_to_the_synthetic_fixture_namespace():
 
 def test_node_tool_never_restores_from_a_suspect_backup():
     text = NODE_TOOL.read_text()
-    assert 'good_backups() { find "$backup_dir" -maxdepth 1 -name "$ns-*.json"' in text   # suspect-* never matches
+    assert 'good_backups() { { find "$backup_dir" -maxdepth 1 -name "$ns-*.json"' in text   # suspect-* never matches
     assert 'file="$backup_dir/suspect-$ns-$stamp.json"' in text
 
 
 def test_operator_wrapper_only_calls_the_reviewed_node_tool():
     text = SCRIPT.read_text()
     assert "tool=/usr/local/sbin/moodle-fixture-rpo" in text and "docker exec" not in text and "php" not in text
+
+
+def test_node_tool_metrics_without_a_backup_directory(tmp_path):
+    """Live 28/11/2026: before the first drill /var/lib/moodle-fixture-backups does not exist; find must not trip
+    pipefail, so the integrity metric is still published (as 'no backup, no loss')."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "docker").write_text("#!/bin/sh\ncat >/dev/null\necho 0\n")
+    (bin_dir / "docker").chmod(0o755)
+    metrics = tmp_path / "metrics"
+    metrics.mkdir()
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "MOODLE_FIXTURE_BACKUP_DIR": str(tmp_path / "absent"),
+           "MOODLE_FIXTURE_METRICS_DIR": str(metrics)}
+    done = subprocess.run(["bash", str(NODE_TOOL), "metrics"], env=env, capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    text = (metrics / "moodle_fixture_rpo.prom").read_text()
+    assert "moodle_fixture_rpo_probe_success 1" in text and "moodle_fixture_rpo_loss_detected 0" in text
+    assert "moodle_fixture_rpo_last_good_backup_rows 0" in text
+    assert subprocess.run(["bash", str(NODE_TOOL), "list"], env=env, capture_output=True, timeout=30).returncode == 0

@@ -29,7 +29,8 @@ usage() { sed -n '2,17p' "$0" >&2; exit 64; }
 
 php() { docker exec -i -u 1000:1999 "$container" php -- "$@"; }
 
-good_backups() { find "$backup_dir" -maxdepth 1 -name "$ns-*.json" -printf '%f\n' 2>/dev/null | sort; }
+# A missing backup directory (no drill yet) is "no backups", not an error: find must not trip pipefail.
+good_backups() { { find "$backup_dir" -maxdepth 1 -name "$ns-*.json" -printf '%f\n' 2>/dev/null || true; } | sort; }
 
 stamp_of() { local s=${1#"$ns-"}; printf '%s' "${s%.json}"; }
 
@@ -84,7 +85,7 @@ cmd_metrics() {
     good_rows=$(rows_in "$backup_dir/$last")
     age=$(awk -v n="$now" -v s="$(stamp_of "$last")" 'BEGIN { printf "%d", n - s }')
   fi
-  suspects=$(find "$backup_dir" -maxdepth 1 -name "suspect-$ns-*.json" 2>/dev/null | wc -l)
+  suspects=$({ find "$backup_dir" -maxdepth 1 -name "suspect-$ns-*.json" 2>/dev/null || true; } | wc -l)
   (( ok == 1 && good_rows >= min_rows && rows * 2 < good_rows )) && loss=1
   {
     echo '# HELP moodle_fixture_rpo_probe_success Whether the fixture namespace row count could be read.'
@@ -179,6 +180,6 @@ case "${1:-}" in
   reset) cmd_reset ;;
   archive) cmd_archive ;;
   status) echo "namespace=$ns rows=$(current_rows)"; echo "good_backups=$(good_backups | wc -l) newest=$(good_backups | tail -n 1)" ;;
-  list) good_backups; find "$backup_dir" -maxdepth 1 -name "suspect-$ns-*.json" -printf '%f\n' 2>/dev/null | sort ;;
+  list) good_backups; { find "$backup_dir" -maxdepth 1 -name "suspect-$ns-*.json" -printf '%f\n' 2>/dev/null || true; } | sort ;;
   *) usage ;;
 esac
