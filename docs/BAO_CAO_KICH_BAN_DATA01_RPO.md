@@ -121,3 +121,17 @@ lưu giữ.
 1. Dựng lại staging (bật lại MFA trước), chạy Ansible để cài công cụ, timer, alert và forced command.
 2. Chạy 3–5 lượt `automation/moodle-data01-rpo-drill.py` với `--since-backup` khác nhau. Operator tự duyệt trên Telegram.
 3. So RPO đo được với mô hình offline ở mục 5.
+
+## 8. Lượt live đầu tiên (28/11/2026, staging dựng lại, image Agent `0e5f8e5`)
+
+| Mục | Kết quả |
+|---|---|
+| Phát hiện và đề xuất | Đúng thiết kế: alert `MoodleFixtureDataLoss` bật, Agent chẩn đoán `fixture_data_below_good_backup` và đề xuất `restore_fixture_namespace_from_backup` (phạm vi `moodle_fixture_rpo_namespace`), Safety Gate `REQUIRE_APPROVAL` |
+| Quyết định của Operator | **Không có** trong 2 giờ; bộ chạy hết thời gian, **không có hành động khôi phục nào** |
+| Bộ ghi nhịp | 1921 lượt ghi, 0 lượt FAIL (ứng dụng ghi bình thường suốt sự cố) |
+| Dữ liệu mất | **112 lượt đã ACK bị mất**, khoảng mất dữ liệu **429 s**: toàn bộ dữ liệu từ đầu lượt tới lúc xoá, vì không khôi phục |
+| Sự cố an toàn của bộ chạy | `subprocess.run` SIGKILL drill khi hết thời gian; trap dọn dẹp không chạy nên **hai công tắc live vẫn BẬT**. Đã tắt tay ngay sau đó, baseline đạt. Đã sửa ở `b237c10` (drill tự hết giờ chờ duyệt, SIGTERM có thời gian dọn dẹp, `finally` luôn tắt công tắc, có test) |
+
+Cách đọc: lượt này là số đo **"không có khôi phục"**. Nếu không ai xử lý, mọi dữ liệu đã xác nhận trong vùng bị xoá đều mất,
+tức RPO bằng toàn bộ tuổi của dữ liệu. Nó không thay cho các lượt có duyệt, vốn đo RPO của chế độ `merge`.
+Evidence: `terraform/.artifacts/data01-rpo/since-150/` (`result.json`, `heartbeat.jsonl`, `drill/`).
