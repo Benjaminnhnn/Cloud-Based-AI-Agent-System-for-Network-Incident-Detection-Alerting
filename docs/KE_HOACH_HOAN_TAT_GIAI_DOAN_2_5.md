@@ -31,11 +31,12 @@ Quy tắc:
 
 ### 2.2–2.4. Quyết định của bạn và giảng viên
 
-| # | Câu hỏi | Ảnh hưởng |
+| # | Câu hỏi | Quyết định (28/11/2026) |
 |---|---|---|
-| 2.2 | Nhánh không SEV: chạy lần lặp 2–5 (28 lượt) hay báo cáo mô tả n = 7? | Có 4.3 hay không |
-| 2.3 | ERPNext: triển khai hay ghi "ngoài phạm vi"? | Mục 2.7.3 chương 2 |
-| 2.4 | Ngân sách và lịch AWS cho giai đoạn 3–4 | Số lượt của 4.1–4.3 |
+| 2.2 | Nhánh không SEV: chạy lần lặp 2–5 hay báo cáo n = 7? | **Báo cáo mô tả n = 7.** Không chạy 4.3 |
+| 2.3 | ERPNext | **Hoãn**: chưa đụng tới ERPNext lúc này, giữ nguyên nội dung hiện có |
+| 2.4 | Hạ tầng cho giai đoạn 3–4 | **Bật lại MFA rồi mới dựng** (bạn tự làm bước MFA) |
+| 2.1 | Dữ liệu lab cho người gán thứ hai | Bạn tự chép vào `evaluation/aihs/.artifacts/` |
 
 ## Giai đoạn 3. Dựng lại hạ tầng
 
@@ -89,7 +90,7 @@ done
 Mỗi `run.json` có `rpo.failed_writes`, `rpo.write_unavailable_s`, `rpo.write_unavailable_excl_approval_s` và file
 `heartbeat.jsonl`. Báo cáo đây là **mẫu bổ sung sau sửa đổi protocol**, không gộp với 18 lượt chính.
 
-### 4.3. (Nếu 2.2 chọn chạy) nhánh không SEV, lần lặp 2–5
+### 4.3. Nhánh không SEV, lần lặp 2–5 (KHÔNG chạy, theo quyết định 2.2; giữ lệnh để tham khảo)
 
 ```bash
 export MOODLE_SEC01_CONFIRM=rds-security-group
