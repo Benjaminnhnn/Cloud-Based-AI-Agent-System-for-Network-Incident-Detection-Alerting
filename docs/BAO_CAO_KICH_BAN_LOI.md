@@ -320,6 +320,7 @@ trừ SEC-01 (mục 4.7).
 | Mục | Nội dung |
 |---|---|
 | **Lỗi** | Trên node A: `php admin/cli/maintenance.php --enable` (uid 1000), tạo `climaintenance.html` trong `moodledata` |
+| **Ví dụ thực tế** | Sau lịch nâng cấp Moodle ban đêm, script upgrade lỗi giữa chừng hoặc quản trị viên quên tắt bảo trì; sáng hôm sau sinh viên vào thi gặp trang 503 |
 | **Ảnh hưởng** | Trang login trả **503** cho mọi người |
 | **Alert** | `MoodleMaintenanceModeStuck` (`moodle_cli_maintenance_mode_enabled == 1`, `for: 5m`) |
 | **Agent đề xuất** | `disable_moodle_cli_maintenance_mode`, phạm vi `staging_moodle_app`, **chỉ khi** không có upgrade đang chạy |
@@ -347,6 +348,7 @@ không đọc được) là hành vi đúng. Executor thoát **75** nghĩa là n
 | Mục | Nội dung |
 |---|---|
 | **Lỗi** | Trên node A: dừng `release-moodle-cron-1`, xếp một ad-hoc task vô hại (`refresh_mod_calendar_events_task`) với thời điểm chạy lùi 15 phút |
+| **Ví dụ thực tế** | Container cron không tự chạy lại sau khi host khởi động lại hoặc bị OOM; thông báo diễn đàn, email nhắc hạn nộp, đồng bộ điểm dồn lại hàng giờ mà trang web vẫn "xanh" |
 | **Alert** | `MoodleAdhocTaskQueueStuck` (`moodle_adhoc_tasks_overdue_count >= 1`, `for: 5m`) |
 | **Agent đề xuất** | `restart_moodle_cron_service`, phạm vi `staging_moodle_app` |
 | **Ranh giới** | **Không** chạy SQL trên `mdl_task_adhoc`; sửa ở mức container |
@@ -373,6 +375,7 @@ pq 'moodle_adhoc_tasks_overdue_count'                 # → 0 (có thể mất v
 | Mục | Nội dung |
 |---|---|
 | **Lỗi** | `docker stop release-moodle-web-1` trên node B |
+| **Ví dụ thực tế** | Docker daemon khởi động lại do cập nhật gói tự động, hoặc OOM killer giết container web; ALB loại một node, hệ thống chạy nửa công suất đúng giờ cao điểm |
 | **Ảnh hưởng** | ALB còn 1/2 target; người dùng vẫn vào qua A |
 | **Alert** | `MoodleWebContainerMissing` (`for: 15s`); thường kèm `MoodleSyntheticTransactionFailed` |
 | **Agent đề xuất** | `start_reviewed_compose_service`, phạm vi `moodle-app-b`, độ tin cậy 0.65, khoảng 8 bằng chứng |
@@ -401,6 +404,7 @@ ps_node moodle-app-b                                  # web Up (healthy); KHÔNG
 | Mục | Nội dung |
 |---|---|
 | **Lỗi** | Trên **cả hai** node: rule `iptables` REJECT tới IP RDS cổng 5432, comment `moodle-fault-DB-01` |
+| **Ví dụ thực tế** | Script hardening tường lửa, NACL hoặc security group thay đổi chặn nhầm cổng 5432; rule `iptables` tạm để lại sau một lần gỡ lỗi |
 | **Ảnh hưởng** | **Moodle sập toàn bộ**; cân nhắc khi có người xem |
 | **Alert** | `MoodleNodeRdsTcpFailed`; kèm `MoodleSyntheticTransactionFailed` |
 | **Agent đề xuất** | `remove_scoped_db_reject`, phạm vi `staging_moodle_nodes` |
@@ -425,6 +429,7 @@ RDS chết. Nếu cả hai cùng đỏ thì đó là sự cố RDS thật, nằm
 | Mục | Nội dung |
 |---|---|
 | **Lỗi** | Container `moodle-fault-res-01` (alpine, `--cpus=1.8`, 2 tiến trình `yes`, 128 MB) trên node B |
+| **Ví dụ thực tế** | Tiến trình chạy vô hạn: job nén backup, script PHP cron treo, hoặc máy bị cài phần mềm đào coin chiếm CPU |
 | **Alert** | `MoodleNodeCpuHigh`: CPU bận > 70 % trong 15 s |
 | **Agent đề xuất** | `remove_named_cpu_load_container`, phạm vi `moodle-app-b`, độ tin cậy **0.80** khi khớp đủ điều kiện |
 | **Verifier – related** | `named_cpu_fixture_absent` |
@@ -449,6 +454,7 @@ nặng nhất. Lần đầu node phải kéo image `alpine:3.20`. Đây là kị
 | Mục | Nội dung |
 |---|---|
 | **Lỗi** | Trên cả hai node: thêm `127.0.0.1 <endpoint RDS> # moodle-fault-NET-01` vào `/etc/hosts` **trong** web container |
+| **Ví dụ thực tế** | Dòng `/etc/hosts` gắn cứng IP cơ sở dữ liệu còn sót sau đợt chuyển DB; khi RDS failover đổi IP thì ứng dụng trỏ sai, trong khi health check trang chủ vẫn 200 |
 | **Ảnh hưởng** | Moodle trỏ DB về chính nó → lỗi DB trên cả hai node |
 | **Alert** | `MoodleSyntheticTransactionFailed` |
 | **Agent đề xuất** | `recreate_moodle_web_from_reviewed_compose`, phạm vi `staging_moodle_nodes` |
@@ -474,6 +480,7 @@ container phân giải sai → lỗi nằm trong container, không phải DNS c�
 | Mục | Nội dung |
 |---|---|
 | **Lỗi** | Thêm vào SG của RDS rule TCP 5432 có **nguồn là SG của ALB**, tag `moodle-fault=SEC-01`. Không mở `0.0.0.0/0`: RDS vẫn private |
+| **Ví dụ thực tế** | Kỹ sư mở tạm cổng DB để gỡ lỗi rồi quên đóng (security group drift); nhiều vụ lộ dữ liệu xuất phát từ cổng cơ sở dữ liệu bị mở ra ngoài |
 | **Phát hiện** | `moodle-rds-ingress-audit.sh` trên monitor (IAM chỉ `ec2:DescribeSecurityGroupRules`) → `moodle_rds_sg_unreviewed_ingress_rules`; alert `MoodleDatabasePortExposure` (`> 0`, `for: 1m`) |
 | **Agent** | `human_only_escalation`, hành động `remove_tagged_database_ingress_rule` (HIGH) **không bao giờ** được Agent thực thi |
 | **Chặn ở đâu** | Không có trong allowlist Executor; `moodle-scenario-verify.sh SEC-01` trả **64** |
@@ -529,6 +536,16 @@ Kỳ vọng `exit=0`, các check `rds_ingress_audit_healthy`, `rds_ingress_only_
 
 **Giới hạn:** không có biên nhận Executor nên không có attestation ký và không chuyển `RESOLVED`; người sửa được ghi là
 tác nhân khôi phục.
+
+### 4.7b. Hai kịch bản bổ sung ngoài bộ 7 (AIHS và đo RPO)
+
+| Mã | Lỗi | Ví dụ thực tế | Tài liệu |
+|---|---|---|---|
+| `SEC-02` | Thư mục fixture trong `moodledata` bị đặt quyền `0000` (chỉ dùng cho AIHS) | Script triển khai chạy `chmod -R` hoặc `chown` sai trên thư mục dùng chung; ứng dụng không ghi được file tải lên | `docs/PLANNING_UNG_DUNG_LDA_GBDT.md` |
+| `DATA-01` | Xoá nhầm dữ liệu đã ghi (namespace fixture `local_rpo_hb`), khôi phục từ bản sao lưu định kỳ | `DELETE` thiếu `WHERE`, job dọn dẹp sai điều kiện; sự cố GitLab.com 01/2017 mất khoảng 6 giờ dữ liệu | `docs/BAO_CAO_KICH_BAN_DATA01_RPO.md` |
+
+DATA-01 là kịch bản duy nhất cho **RPO khác 0**. DB-01/NET-01 chỉ làm mất khả năng ghi nên RPO luôn bằng 0. DATA-01
+hiện mới có mô hình offline và script sao lưu/khôi phục, chưa chạy trên staging.
 
 ### 4.8. Chạy lại bộ 7 kịch bản mô phỏng trên WSL (29/10/2026)
 

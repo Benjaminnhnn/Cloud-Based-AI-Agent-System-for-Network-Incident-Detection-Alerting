@@ -405,6 +405,69 @@ def seconds_between(a: str | None, b: str | None) -> float | None:
     return None if not a or not b else round((parse_iso(b) - parse_iso(a)).total_seconds(), 3)
 
 
+HEARTBEAT_SAMPLE_SCHEMA = "aihs-heartbeat-sample-v1"
+
+
+def _epoch(text: str | None) -> float | None:
+    return parse_iso(text).timestamp() if text else None
+
+
+def approval_window(timeline: dict) -> list[tuple[float, float]]:
+    """Operator approval wait (card sent -> decision): human time, reported apart from system write unavailability."""
+    start, end = _epoch(timeline.get("t_operator_card")), _epoch(timeline.get("t_operator_decision"))
+    return [(start, end)] if start is not None and end is not None and end > start else []
+
+
+def summarize_heartbeat(samples: list[dict], *, interval_s: float, exclude: list[tuple[float, float]] = ()) -> dict:
+    """Write-availability and data-loss figures from the per-write heartbeat samples.
+
+    A sample is ``{"t": epoch_s, "seq": n, "ack": "ACK"|"FAIL", "persisted": bool|None}``; ``persisted`` says whether an
+    acknowledged row was still in the database after recovery (None = the post-recovery listing was unavailable).
+
+    * Unavailability episode: a maximal run of FAIL samples, from the first FAIL to the next ACK (open when no ACK
+      followed before the probe stopped). Resolution is one heartbeat cycle.
+    * ``write_unavailable_excl_approval_s``: the same episodes minus any overlap with ``exclude`` (the Operator
+      approval wait), i.e. the part of the outage the system itself is responsible for.
+    * RPO: acknowledged writes that are gone after recovery. ``rpo_seconds`` = time from the last acknowledged write
+      that survived before the first lost one (the effective restore point) to the last lost acknowledged write.
+    """
+    rows = sorted(samples, key=lambda r: r["seq"])
+    acked = [r for r in rows if r["ack"] == "ACK"]
+    failed = [r for r in rows if r["ack"] != "ACK"]
+    episodes, i = [], 0
+    while i < len(rows):
+        if rows[i]["ack"] == "ACK":
+            i += 1
+            continue
+        j = i
+        while j + 1 < len(rows) and rows[j + 1]["ack"] != "ACK":
+            j += 1
+        closed = j + 1 < len(rows)
+        start, end = rows[i]["t"], (rows[j + 1]["t"] if closed else rows[j]["t"])
+        overlap = sum(max(0.0, min(end, b) - max(start, a)) for a, b in exclude)
+        episodes.append({"start": start, "end": end, "closed": closed, "failed_writes": j - i + 1,
+                         "seconds": round(end - start, 3), "seconds_excl_approval": round(end - start - overlap, 3)})
+        i = j + 1
+    checked = bool(acked) and all(r.get("persisted") is not None for r in acked)
+    lost = [r for r in acked if r.get("persisted") is False]
+    rpo, window = 0.0, None
+    if lost:
+        first, last = lost[0], lost[-1]
+        before = [r for r in acked if r["seq"] < first["seq"] and r.get("persisted") is True]
+        anchor = before[-1]["t"] if before else first["t"]
+        rpo, window = round(last["t"] - anchor, 3), [anchor, last["t"]]
+    return {
+        "heartbeat_schema": HEARTBEAT_SAMPLE_SCHEMA, "interval_s": interval_s,
+        "attempted_writes": len(rows), "acknowledged_writes": len(acked), "failed_writes": len(failed),
+        "lost_acknowledged_writes": len(lost), "persistence_checked": checked,
+        "rpo_seconds": rpo if checked else None, "data_loss_window_epoch": window,
+        "write_unavailable_s": round(sum(e["seconds"] for e in episodes), 3),
+        "write_unavailable_excl_approval_s": round(sum(e["seconds_excl_approval"] for e in episodes), 3),
+        "longest_write_gap_s": max((e["seconds"] for e in episodes), default=0.0),
+        "unavailability_episodes": episodes,
+    }
+
+
 def compute_metrics(rec: dict) -> dict:
     t = rec["timeline"]
     return {
@@ -796,7 +859,14 @@ def _finish(rec, cfg, backend, run_dir, work, injected, heartbeat, clock) -> dic
     rec["rpo"] = {"defined": heartbeat}
     if heartbeat:
         try:
-            rec["rpo"].update(backend.stop_heartbeat())
+            raw = backend.stop_heartbeat()
+            samples = raw.pop("samples", None)
+            rec["rpo"].update(raw)
+            if samples is not None:
+                (run_dir / "heartbeat.jsonl").write_text(
+                    "".join(json.dumps(r, sort_keys=True) + "\n" for r in samples), encoding="utf-8")
+                rec["rpo"].update(summarize_heartbeat(samples, interval_s=raw.get("interval_s", 2.0),
+                                                      exclude=approval_window(rec["timeline"])))
         except Exception as exc:  # noqa: BLE001
             rec["rpo"]["error"] = f"{type(exc).__name__}:{str(exc)[:120]}"
     if rec["outcome"] is None:

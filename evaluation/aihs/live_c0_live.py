@@ -171,7 +171,7 @@ class CommandBackend:
 
 
 PHP_INSERT = '<?php define("CLI_SCRIPT", true); require "/var/www/html/config.php"; $DB->insert_record("config_plugins", (object)["plugin" => "local_rpo_hb", "name" => $argv[1], "value" => $argv[2]]); echo "ACK\\n";'
-PHP_LIST = '<?php define("CLI_SCRIPT", true); require "/var/www/html/config.php"; foreach ($DB->get_records_menu("config_plugins", ["plugin" => "local_rpo_hb"], "", "name,value") as $n => $v) { echo "$n\\t$v\\n"; }'
+PHP_LIST = '<?php define("CLI_SCRIPT", true); require "/var/www/html/config.php"; foreach ($DB->get_records_menu("config_plugins", ["plugin" => "local_rpo_hb"], "", "name,value") as $n => $v) { echo "$n\\t$v\\n"; } echo "END\\n";'
 PHP_PURGE = '<?php define("CLI_SCRIPT", true); require "/var/www/html/config.php"; $DB->delete_records("config_plugins", ["plugin" => "local_rpo_hb"]); echo "PURGED\\n";'
 
 
@@ -209,15 +209,24 @@ class Heartbeat:
         self._thread.start()
 
     def stop(self) -> dict:
+        """Stop writing and return every sample (timestamp, seq, ACK/FAIL, still present after recovery).
+
+        The harness stores the samples as ``heartbeat.jsonl`` and derives RPO and write unavailability from them
+        (``live_c0_harness.summarize_heartbeat``). A post-recovery listing without its END marker is reported as
+        unchecked (``persisted = None``) instead of being read as "every row lost".
+        """
         self._stop.set()
         if self._thread:
             self._thread.join(timeout=30)
-        present = {line.split("\t")[0] for line in self._php(PHP_LIST).splitlines() if line}
+        listing = self._php(PHP_LIST).splitlines()
+        complete = bool(listing) and listing[-1].strip() == "END"
+        present = {line.split("\t")[0] for line in listing[:-1] if line} if complete else set()
         self._php(PHP_PURGE)
-        acked = [(t, s) for t, s, a in self.rows if a == "ACK"]
-        lost = [(t, s) for t, s in acked if f"hb-{s}" not in present]
-        rpo = (max(t for t, _ in lost) - min(t for t, _ in lost) + self.interval) if lost else 0.0
-        return {"acknowledged_writes": len(acked), "lost_acknowledged_writes": len(lost), "rpo_seconds": round(rpo, 3)}
+        samples = [{"t": round(t, 3), "seq": s, "ack": a,
+                    "persisted": (f"hb-{s}" in present) if (a == "ACK" and complete) else None}
+                   for t, s, a in self.rows]
+        return {"samples": samples, "interval_s": self.interval, "node": self.node,
+                **({} if complete else {"error": "post_recovery_listing_incomplete"})}
 
 
 # ------------------------------------------------------------------------------------------------ live Agent

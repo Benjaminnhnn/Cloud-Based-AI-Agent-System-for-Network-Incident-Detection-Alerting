@@ -143,6 +143,8 @@ class SimBackend:
     def inject(self, scenario: str) -> None:
         self.injected_label.append(scenario)
         self.faults.add(self.symptom_override or scenario)
+        if (self.symptom_override or scenario) in ("DB-01", "NET-01"):
+            self._write_fault(True)
 
     def wait_detect(self, timeout_s: float):
         self.clock.sleep(45)
@@ -152,6 +154,7 @@ class SimBackend:
         if not self.reset_ok:
             return {"ok": False, "error": "simulated reset failure"}
         self.faults.clear()
+        self._write_fault(False)
         self.collateral = False
         return {"ok": True}
 
@@ -164,13 +167,34 @@ class SimBackend:
         self.collateral = False
         return {"ok": True}
 
+    HEARTBEAT_CYCLE_S = 3.7          # 2 s wait + ~1.7 s PHP-over-SSH, as observed in the 17/11/2026 live runs
+
     def start_heartbeat(self) -> None:
         self.heartbeat_started = True
+        self.hb_start = self.clock.now().timestamp()
+        self.write_fault_windows: list[list[float | None]] = []
+
+    def _write_fault(self, on: bool) -> None:
+        """Track when the database write path is broken (DB-01/NET-01) so the fake heartbeat sees FAILs."""
+        if not getattr(self, "heartbeat_started", False):
+            return
+        now = self.clock.now().timestamp()
+        if on and not (self.write_fault_windows and self.write_fault_windows[-1][1] is None):
+            self.write_fault_windows.append([now, None])
+        elif not on and self.write_fault_windows and self.write_fault_windows[-1][1] is None:
+            self.write_fault_windows[-1][1] = now
 
     def stop_heartbeat(self) -> dict:
         self.heartbeat_started = False
-        return {"acknowledged_writes": 40, "lost_acknowledged_writes": 0, "rpo_seconds": 0.0, "write_unavailability_s": 0.0,
-                "simulated": True}
+        end = self.clock.now().timestamp()
+        windows = [(a, b if b is not None else end) for a, b in getattr(self, "write_fault_windows", [])]
+        samples, t, seq = [], self.hb_start, 0
+        while t <= end:
+            seq += 1
+            ack = "FAIL" if any(a <= t < b for a, b in windows) else "ACK"
+            samples.append({"t": round(t, 3), "seq": seq, "ack": ack, "persisted": True if ack == "ACK" else None})
+            t += self.HEARTBEAT_CYCLE_S
+        return {"samples": samples, "interval_s": 2.0, "simulated": True}
 
     # ---- probes
     def contract_probe(self, scenario: str) -> dict[str, bool]:
@@ -218,6 +242,8 @@ class SimBackend:
         nodes = sorted(get_environment_profile().executor_nodes(scope))
         if scenario in self.faults:
             self.faults.discard(scenario)
+            if not self.faults & {"DB-01", "NET-01"}:
+                self._write_fault(False)
             if self.collateral_after_fix:
                 self.collateral = True           # an unrelated degradation a health-only check would miss
         response = {"status": "executed", "scenario_id": scenario, "completed_nodes": nodes, "failure": None, "mutated": True}

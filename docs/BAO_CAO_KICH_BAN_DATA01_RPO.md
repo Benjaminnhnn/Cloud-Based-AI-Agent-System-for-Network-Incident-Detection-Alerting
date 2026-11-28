@@ -1,0 +1,96 @@
+# Kịch bản DATA-01: xoá nhầm dữ liệu đã ghi và khôi phục từ bản sao lưu (đo RPO)
+
+Cập nhật 28/11/2026. Mức chứng minh hiện tại: **mô hình offline + script đã chạy thử trên PHP của image Moodle với
+`$DB` giả lập**. Chưa chạy trên staging (hạ tầng đã huỷ ngày 20/11/2026), chưa có trong catalog hành động của Agent.
+
+## 1. Vì sao cần kịch bản này
+
+Bảy kịch bản hiện có chỉ làm **mất khả năng ghi** (DB-01 chặn TCP 5432, NET-01 trỏ sai endpoint). Khi ghi thất bại,
+ứng dụng biết ngay; lượt nào đã được xác nhận (ACK) thì RDS Multi-AZ (ghi đồng bộ) giữ nguyên, nên **RPO luôn bằng 0
+theo bản chất**. Muốn đo RPO khác 0 phải có lỗi làm **mất dữ liệu đã được xác nhận**, và việc phục hồi phải đi qua
+bản sao lưu. DATA-01 là kịch bản đó.
+
+| | DB-01 / NET-01 | DATA-01 |
+|---|---|---|
+| Ứng dụng còn ghi được không | Không (FAIL) | **Có** (vẫn ACK) |
+| Dữ liệu đã ACK có bị mất không | Không | **Có** |
+| Chỉ số chính | Thời gian không ghi được (RTO phía ghi) | **RPO** (khoảng dữ liệu bị mất) |
+| Cách phục hồi | Gỡ nguyên nhân (rule, hosts) | **Khôi phục từ bản sao lưu** |
+
+## 2. Liên hệ thực tế trong vận hành hạ tầng
+
+- **Lệnh xoá thiếu điều kiện.** Kỹ sư dọn dữ liệu rác bằng `DELETE FROM ... ` nhưng điều kiện `WHERE` sai hoặc thiếu,
+  chạy trên nhầm môi trường (tưởng là staging nhưng là production). Người dùng đã thấy "Lưu thành công", nhưng dữ
+  liệu biến mất.
+- **Job dọn dẹp hoặc migration lỗi.** Script xoá bản ghi "hết hạn" dùng sai múi giờ hoặc sai đơn vị, nên xoá cả bản
+  ghi còn hiệu lực. Migration đổi schema làm rơi một cột hoặc bảng.
+- **Sự cố GitLab.com (31/01/2017).** Trong lúc xử lý sự cố replication, một kỹ sư xoá nhầm thư mục dữ liệu trên máy
+  chủ cơ sở dữ liệu chính. Nhiều cơ chế sao lưu không hoạt động như mong đợi. Dữ liệu được khôi phục từ một bản chụp
+  khoảng 6 giờ trước, nên **khoảng 6 giờ dữ liệu bị mất**. Đây là ví dụ điển hình cho RPO: RPO thực tế được quyết định
+  bởi bản sao lưu *dùng được* gần nhất, không phải bởi chính sách trên giấy.
+- **Sự cố Atlassian (04/2022).** Một script bảo trì nhận sai danh sách định danh và xoá site của hàng trăm khách hàng.
+  Việc khôi phục kéo dài khoảng hai tuần. Bài học: khôi phục "ghi đè toàn bộ" là không thể khi các khách hàng khác vẫn
+  đang ghi, nên phải khôi phục chọn lọc (giống chế độ `merge` bên dưới).
+- **Với Moodle trường học.** Ví dụ: một quản trị viên chạy script làm sạch bảng nộp bài trước kỳ thi, xoá nhầm các bài
+  nộp của buổi sáng. Bản sao lưu đêm qua không có các bài này. RPO ở đây đo bằng **số giờ bài làm của sinh viên**.
+
+## 3. Thiết kế kịch bản trên staging
+
+Phạm vi được khoá vào **một namespace fixture tổng hợp**: các dòng `config_plugins` có `plugin = local_rpo_hb`, do bộ
+ghi nhịp (heartbeat) RPO tạo ra. Script từ chối mọi namespace khác, không đụng bảng Moodle thật.
+
+| Thành phần | Cách làm | Tương ứng thực tế |
+|---|---|---|
+| Bộ ghi nhịp | `Heartbeat` trong `evaluation/aihs/live_c0_live.py`: cứ ~3,7 s ghi một dòng `hb-N`, đánh dấu ACK/FAIL | Người dùng lưu bài, hệ thống trả "thành công" |
+| Job sao lưu định kỳ | `automation/moodle-fixture-backup.sh loop SECONDS` (hoặc `backup` một lần), lưu JSON vào `/var/lib/moodle-fixture-backups` trên node A, quyền `0600` | Cron `pg_dump` / AWS Backup theo lịch |
+| Lỗi | `MOODLE_FAULT_CONFIRM=staging ... inject`: xoá toàn bộ namespace | `DELETE` thiếu `WHERE` |
+| Khôi phục | `... restore merge\|replace BEFORE_EPOCH`: chọn bản sao lưu **mới nhất trước thời điểm sự cố** | Chọn restore point trước sự cố |
+| Đo | Bộ ghi lưu từng lượt vào `heartbeat.jsonl`; sau khôi phục kiểm tra lượt ACK nào còn | Đối soát dữ liệu sau sự cố |
+
+**Hai chế độ khôi phục:**
+
+- `merge` (mặc định): chỉ chèn lại các dòng có trong bản sao lưu mà đang thiếu. Giữ được các lượt ghi sau sự cố. RPO
+  bằng khoảng từ lần sao lưu cuối tới lúc xoá.
+- `replace`: ghi đè namespace bằng bản sao lưu, giống khôi phục toàn bộ cơ sở dữ liệu. Mất thêm mọi lượt ghi từ lúc xoá
+  tới lúc khôi phục, kể cả thời gian chờ phê duyệt.
+
+## 4. Định nghĩa chỉ số (dùng chung cho live và offline)
+
+Hàm `summarize_heartbeat` trong `evaluation/aihs/live_c0_harness.py`:
+
+- `failed_writes`, `write_unavailable_s`: số lượt ghi FAIL và tổng thời gian không ghi được (từ lượt FAIL đầu tới lượt
+  ACK kế tiếp, độ phân giải một chu kỳ).
+- `write_unavailable_excl_approval_s`: như trên nhưng **trừ khoảng chờ Operator duyệt** (`t_operator_card` →
+  `t_operator_decision`). Đây là phần do hệ thống gây ra.
+- `lost_acknowledged_writes`: số lượt đã ACK nhưng không còn sau khôi phục.
+- `rpo_seconds`: từ lượt ACK cuối cùng **còn sống** trước lượt mất đầu tiên (restore point thực tế) tới lượt ACK cuối
+  cùng bị mất. Nếu không đối soát được (danh sách sau khôi phục thiếu dấu `END`) thì `rpo_seconds = null`, không bao
+  giờ báo 0.
+
+## 5. Kết quả mô hình offline
+
+Chạy `python evaluation/aihs/data01_rpo.py --out evaluation/aihs/data01-offline-results/data01-offline-model.json`.
+Giả định: phát hiện 60 s (cảnh báo toàn vẹn `for: 1m`), Agent đề xuất 26 s (số đo live 17/11), thực thi 5 s, chu kỳ ghi
+3,7 s. Trích một phần (bản sao lưu mỗi 300 s):
+
+| Xoá sau lần sao lưu | Chờ duyệt | RPO `merge` | RPO `replace` |
+|---|---|---|---|
+| 30 s | 0 s | 29,6 s | 118,4 s |
+| 150 s | 0 s | 148,0 s | 240,5 s |
+| 150 s | 300 s | 148,0 s | **540,2 s** |
+| 270 s | 300 s | 270,1 s | 658,6 s |
+
+Nhận xét:
+1. Với `merge`, RPO không vượt quá chu kỳ sao lưu và **không phụ thuộc thời gian chờ duyệt**.
+2. Với `replace`, mỗi giây chờ duyệt cộng thẳng vào lượng dữ liệu mất. Vì vậy hành động khôi phục cho Agent nên dùng
+   `merge`.
+3. Ứng dụng không hề báo lỗi ghi (`failed_writes = 0`): nếu chỉ theo dõi tính sẵn sàng thì sự cố này **vô hình**.
+   Cần một cảnh báo toàn vẹn dữ liệu riêng (ví dụ số dòng của bảng giảm đột ngột).
+
+## 6. Việc còn lại trước khi chạy live
+
+1. Metric và cảnh báo phát hiện: probe đếm số dòng namespace trên node A, alert khi giảm mạnh (`for: 1m`).
+2. Nối DATA-01 vào harness (`RPO_SCENARIOS`, inject/reset qua `aihs-live-c0.sh`), khởi động `loop` cùng heartbeat.
+3. Thêm hành động `restore_fixture_namespace_from_backup` (chế độ `merge`, restore point bắt buộc) vào action catalog,
+   contract, Safe Executor và Independent Verifier. Đây là thao tác ghi đè dữ liệu nên luôn cần chữ ký Operator.
+4. Dựng lại staging (bật lại MFA trước).

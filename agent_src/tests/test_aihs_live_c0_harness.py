@@ -642,3 +642,65 @@ def test_session_stop_gate_flags_wrong_operator_decisions_and_bad_runs():
     assert summary.stop_reasons(rec("HUMAN_HANDOFF", "DB-01", "remove_scoped_db_reject", reason="ambiguous_context")) == []
     assert summary.stop_reasons(rec("HUMAN_HANDOFF", "NET-01", "call_human", reason="human_only_action")) == []
     assert summary.stop_reasons(rec("HANDOFF_BLOCKED", "CON-01", "start_reviewed_compose_service"))
+
+
+# ---------------------------------------------------------------------------------------- heartbeat (RPO) samples
+def _hb(seq_ack, *, t0=1000.0, cycle=3.7, persisted=None):
+    persisted = persisted or {}
+    return [{"t": t0 + (n - 1) * cycle, "seq": n, "ack": a,
+             "persisted": persisted.get(n, True) if a == "ACK" else None} for n, a in enumerate(seq_ack, start=1)]
+
+
+def test_heartbeat_summary_counts_fail_episodes_and_excludes_approval_wait():
+    samples = _hb(["ACK", "FAIL", "FAIL", "FAIL", "ACK", "ACK"])
+    full = h.summarize_heartbeat(samples, interval_s=2.0)
+    assert (full["attempted_writes"], full["acknowledged_writes"], full["failed_writes"]) == (6, 3, 3)
+    assert full["write_unavailable_s"] == pytest.approx(3 * 3.7)          # first FAIL -> next ACK
+    assert full["unavailability_episodes"][0]["closed"] is True
+    assert full["lost_acknowledged_writes"] == 0 and full["rpo_seconds"] == 0.0
+    approval = [(1000.0 + 3.7 * 2, 1000.0 + 3.7 * 3)]                      # one cycle of human wait inside the outage
+    part = h.summarize_heartbeat(samples, interval_s=2.0, exclude=approval)
+    assert part["write_unavailable_excl_approval_s"] == pytest.approx(2 * 3.7)
+    assert part["write_unavailable_s"] == full["write_unavailable_s"]
+
+
+def test_heartbeat_summary_open_episode_when_no_ack_follows():
+    out = h.summarize_heartbeat(_hb(["ACK", "FAIL", "FAIL"]), interval_s=2.0)
+    assert out["unavailability_episodes"][0]["closed"] is False and out["longest_write_gap_s"] == pytest.approx(3.7)
+
+
+def test_heartbeat_summary_rpo_spans_restore_point_to_last_lost_write():
+    samples = _hb(["ACK"] * 6, persisted={3: False, 4: False, 5: False})  # seq 2 is the last write that survived
+    out = h.summarize_heartbeat(samples, interval_s=2.0)
+    assert out["lost_acknowledged_writes"] == 3 and out["failed_writes"] == 0 and out["write_unavailable_s"] == 0.0
+    assert out["rpo_seconds"] == pytest.approx(3 * 3.7)
+    assert out["data_loss_window_epoch"] == [pytest.approx(1003.7), pytest.approx(1014.8)]
+
+
+def test_heartbeat_summary_never_reports_zero_rpo_without_a_persistence_check():
+    samples = [dict(r, persisted=None) for r in _hb(["ACK", "ACK"])]
+    out = h.summarize_heartbeat(samples, interval_s=2.0)
+    assert out["persistence_checked"] is False and out["rpo_seconds"] is None
+
+
+def test_live_heartbeat_marks_listing_without_end_marker_as_unchecked(monkeypatch):
+    beat = live.Heartbeat(web_container="web")
+    beat.rows = [(1.0, 1, "ACK"), (2.0, 2, "FAIL")]
+    answers = iter(["hb-1\t1.0\n", "PURGED\n"])                             # truncated listing: no END line
+    monkeypatch.setattr(beat, "_php", lambda *a, **k: next(answers))
+    out = beat.stop()
+    assert out["error"] == "post_recovery_listing_incomplete"
+    assert [s["persisted"] for s in out["samples"]] == [None, None]
+    answers = iter(["hb-1\t1.0\nEND\n", "PURGED\n"])
+    monkeypatch.setattr(beat, "_php", lambda *a, **k: next(answers))
+    assert [s["persisted"] for s in beat.stop()["samples"]] == [True, None]
+
+
+def test_db01_run_persists_heartbeat_samples_and_separates_approval_wait(tmp_path):
+    rec = run(tmp_path, "DB-01", "C3")
+    rpo = rec["rpo"]
+    assert rpo["defined"] is True and rpo["persistence_checked"] is True and rpo["lost_acknowledged_writes"] == 0
+    assert rpo["failed_writes"] > 0 and rpo["write_unavailable_s"] > 0
+    assert 0 <= rpo["write_unavailable_excl_approval_s"] <= rpo["write_unavailable_s"]
+    lines = (tmp_path / "runs" / rec["run_id"] / "heartbeat.jsonl").read_text().splitlines()
+    assert len(lines) == rpo["attempted_writes"] and {"t", "seq", "ack", "persisted"} <= set(json.loads(lines[0]))

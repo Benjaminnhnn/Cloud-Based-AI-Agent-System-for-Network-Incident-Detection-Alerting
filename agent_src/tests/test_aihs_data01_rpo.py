@@ -1,0 +1,85 @@
+"""DATA-01 (accidental deletion -> restore from periodic backup): offline RPO model and live-script refusals.
+
+The model is scored with live_c0_harness.summarize_heartbeat, the same function the live harness applies to the
+persisted heartbeat samples, so offline and live RPO figures share one definition.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "evaluation/aihs"))
+
+import data01_rpo as m  # noqa: E402
+
+SCRIPT = ROOT / "automation/moodle-fixture-backup.sh"
+
+
+@pytest.mark.parametrize("case", m.grid(), ids=lambda c: f"{c.backup_interval_s:.0f}-{c.since_backup_s:.0f}-{c.approval_s:.0f}-{c.mode}")
+def test_rpo_is_positive_and_within_the_analytic_bound(case):
+    r = m.simulate(case)
+    assert r["lost_acknowledged_writes"] > 0 and r["rpo_seconds"] > 0
+    assert abs(r["rpo_seconds"] - r["rpo_upper_bound_s"]) <= m.CYCLE_S
+    assert r["failed_writes"] == 0 and r["write_unavailable_s"] == 0.0    # loss of data, not loss of availability
+
+
+def test_merge_rpo_does_not_depend_on_approval_wait_but_replace_does():
+    base = dict(backup_interval_s=300.0, since_backup_s=150.0)
+    merge = [m.simulate(m.Case(**base, approval_s=a, mode="merge"))["rpo_seconds"] for a in (0.0, 600.0)]
+    replace = [m.simulate(m.Case(**base, approval_s=a, mode="replace"))["rpo_seconds"] for a in (0.0, 600.0)]
+    assert merge[0] == merge[1]
+    assert replace[1] - replace[0] == pytest.approx(600.0, abs=m.CYCLE_S)
+
+
+def test_merge_rpo_is_bounded_by_the_backup_interval():
+    for interval in (60.0, 300.0, 900.0):
+        worst = m.simulate(m.Case(backup_interval_s=interval, since_backup_s=interval - 1, mode="merge"))
+        assert worst["rpo_seconds"] <= interval + m.CYCLE_S
+
+
+def test_model_rejects_impossible_cases():
+    with pytest.raises(ValueError):
+        m.simulate(m.Case(mode="wipe"))
+    with pytest.raises(ValueError):
+        m.simulate(m.Case(backup_interval_s=60.0, since_backup_s=60.0))
+
+
+def test_cli_writes_result_and_passes_checks(tmp_path):
+    out = tmp_path / "r.json"
+    assert m.main(["--out", str(out)]) == 0
+    assert '"evidence_mode": "offline_model_not_live"' in out.read_text()
+
+
+def _script(*args, confirm=None):
+    env = {k: v for k, v in os.environ.items() if k != "MOODLE_FAULT_CONFIRM"}
+    if confirm:
+        env["MOODLE_FAULT_CONFIRM"] = confirm
+    return subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=30)
+
+
+def test_backup_script_syntax():
+    assert subprocess.run(["bash", "-n", str(SCRIPT)]).returncode == 0
+
+
+@pytest.mark.parametrize("args", [("inject",), ("restore", "merge")])
+def test_backup_script_refuses_mutation_without_staging_acknowledgement(args):
+    done = _script(*args)
+    assert done.returncode == 77 and "MOODLE_FAULT_CONFIRM=staging" in done.stderr
+
+
+@pytest.mark.parametrize("args", [("restore", "wipe"), ("drop-table",), ()])
+def test_backup_script_refuses_unknown_commands_and_modes(args):
+    assert _script(*args, confirm="staging").returncode == 64
+
+
+def test_backup_script_is_scoped_to_the_synthetic_fixture_namespace():
+    text = SCRIPT.read_text()
+    assert "namespace=local_rpo_hb" in text
+    assert text.count('$argv[1] !== "local_rpo_hb"') == 1 and '$ns !== "local_rpo_hb"' in text  # inject + restore guards
+    assert "DROP " not in text.upper().replace("DROP-", "") and "TRUNCATE" not in text.upper()
