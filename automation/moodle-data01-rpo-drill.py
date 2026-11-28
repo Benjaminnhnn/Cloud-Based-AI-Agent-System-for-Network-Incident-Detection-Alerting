@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -54,11 +55,39 @@ def approval_window_from_evidence(evidence_dir: Path) -> tuple[list[tuple[float,
     return ([(start, end)] if start and end and end > start else []), info
 
 
+CLEANUP_GRACE_SECONDS = 300
+
+
 def run(cmd: list[str], *, timeout: int, env: dict | None = None) -> dict:
+    """Run a reviewed script in its own process group; on timeout send SIGTERM so its EXIT trap runs.
+
+    Live 28/11/2026: subprocess.run SIGKILLed the drill after the runner timeout, its trap never ran and BOTH live
+    switches stayed ON. Same pattern as automation/thesis-campaign-trial.py ``_run``.
+    """
     started = time.time()
-    done = subprocess.run(cmd, cwd=REPO, env={**os.environ, **(env or {})}, capture_output=True, text=True, timeout=timeout)
-    return {"cmd": " ".join(cmd[1:3]), "rc": done.returncode, "seconds": round(time.time() - started, 1),
-            "tail": (done.stdout + done.stderr)[-600:]}
+    process = subprocess.Popen(cmd, cwd=REPO, env={**os.environ, **(env or {})}, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True, start_new_session=True)
+    timed_out = False
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        os.killpg(process.pid, signal.SIGTERM)
+        try:
+            stdout, stderr = process.communicate(timeout=CLEANUP_GRACE_SECONDS)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            stdout, stderr = process.communicate()
+    return {"cmd": " ".join(cmd[1:3]), "rc": process.returncode, "timed_out": timed_out,
+            "seconds": round(time.time() - started, 1), "tail": ((stdout or "") + (stderr or ""))[-600:]}
+
+
+def force_live_switches_off(agent_image: str) -> list[dict]:
+    """Belt and braces after every drill: both live switches OFF, whatever happened above."""
+    return [run(["bash", "automation/configure-moodle-safe-executor-api.sh"], timeout=1800,
+                env={"SAFE_EXECUTOR_LIVE_ENABLED": "false"}),
+            run(["bash", "automation/configure-moodle-monitoring.sh", "--agent-image", agent_image], timeout=2400,
+                env={"MOODLE_SAFE_ACTION_LIVE_ENABLED": "false"})]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -67,6 +96,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--interval", type=int, default=300, help="backup interval configured on node A (s), recorded only")
     p.add_argument("--since-backup", type=float, default=150.0, help="seconds between the schedule start and the drill")
     p.add_argument("--warmup", type=float, default=60.0, help="heartbeat writes before the first backup (>= 10 rows)")
+    p.add_argument("--approval-timeout", type=int, default=3600,
+                   help="Operator decision timeout passed to the drill; it then exits cleanly (switches off, no action)")
+    p.add_argument("--agent-image", required=True, help="the deployed Agent image, used to force the live switch off")
     args = p.parse_args(argv)
     for var in ("MOODLE_SAFE_EXECUTOR_CONFIRM", "MOODLE_FAULT_CONFIRM"):
         if os.environ.get(var) != "staging":
@@ -92,12 +124,15 @@ def main(argv: list[str] | None = None) -> int:
         stamp("t_backup_schedule_start")
         time.sleep(args.since_backup)
         stamp("t_drill_start")
-        drill = run(["bash", "automation/moodle-safe-executor-drill.sh", "DATA-01"], timeout=7200,
-                    env={"MOODLE_DRILL_EVIDENCE_DIR": str(out / "drill")})
+        drill = run(["bash", "automation/moodle-safe-executor-drill.sh", "DATA-01"], timeout=args.approval_timeout + 1800,
+                    env={"MOODLE_DRILL_EVIDENCE_DIR": str(out / "drill"),
+                         "MOODLE_APPROVAL_TIMEOUT_SECONDS": str(args.approval_timeout)})
         steps.append(drill)
         drill_rc = drill["rc"]
         stamp("t_drill_end")
     finally:
+        steps.extend(force_live_switches_off(args.agent_image))
+        stamp("t_live_switches_forced_off")
         steps.append(run(["bash", "automation/moodle-fault-reset.sh", "DATA-01"], timeout=600))
         stamp("t_reset_done")
         raw = beat.stop()
@@ -106,7 +141,8 @@ def main(argv: list[str] | None = None) -> int:
         (out / "heartbeat.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in samples), encoding="utf-8")
         exclude, approval = approval_window_from_evidence(out / "drill")
         summary = h.summarize_heartbeat(samples, interval_s=raw.get("interval_s", 2.0), exclude=exclude)
-        result = {"schema": SCHEMA, "scenario": "DATA-01", "restore_mode": "merge", "backup_interval_s": args.interval,
+        restored = any(p.name.endswith("-execute-result.json") for p in (out / "drill").glob("DATA-01-*"))
+        result = {"schema": SCHEMA, "scenario": "DATA-01", "restore_mode": "merge", "restore_executed": restored, "backup_interval_s": args.interval,
                   "since_backup_s": args.since_backup, "drill_rc": drill_rc, "timeline": timeline, "steps": steps,
                   "approval": approval, "heartbeat_error": raw.get("error"), "rpo": summary}
         (out / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")

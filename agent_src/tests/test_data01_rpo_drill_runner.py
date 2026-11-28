@@ -15,9 +15,9 @@ spec.loader.exec_module(drill)
 def test_runner_refuses_without_both_staging_acknowledgements(monkeypatch, tmp_path):
     monkeypatch.delenv("MOODLE_SAFE_EXECUTOR_CONFIRM", raising=False)
     monkeypatch.setenv("MOODLE_FAULT_CONFIRM", "staging")
-    assert drill.main(["--out", str(tmp_path)]) == 77
+    assert drill.main(["--out", str(tmp_path), "--agent-image", "img"]) == 77
     monkeypatch.setenv("MOODLE_SAFE_EXECUTOR_CONFIRM", "staging")
-    assert drill.main(["--out", str(tmp_path), "--warmup", "5"]) == 64          # too few rows for a good backup
+    assert drill.main(["--out", str(tmp_path), "--warmup", "5", "--agent-image", "img"]) == 64          # too few rows for a good backup
 
 
 def test_approval_window_comes_from_the_drill_evidence(tmp_path):
@@ -34,3 +34,19 @@ def test_approval_window_comes_from_the_drill_evidence(tmp_path):
 def test_missing_evidence_means_no_exclusion_rather_than_a_guess(tmp_path):
     window, info = drill.approval_window_from_evidence(tmp_path)
     assert window == [] and info == {"approval_window": "unavailable"}
+
+
+def test_timeout_sends_sigterm_so_the_drill_trap_runs(tmp_path):
+    """Live 28/11/2026: a SIGKILLed drill left both live switches ON. The runner must let the EXIT trap run."""
+    marker = tmp_path / "trap-ran"
+    script = tmp_path / "drill.sh"
+    script.write_text(f"trap 'echo cleanup > {marker}' EXIT\nsleep 30\n")
+    result = drill.run(["bash", str(script)], timeout=1)
+    assert result["timed_out"] is True and marker.read_text().strip() == "cleanup"
+
+
+def test_switches_are_forced_off_in_finally():
+    source = (ROOT / "automation/moodle-data01-rpo-drill.py").read_text()
+    finally_block = source[source.index("    finally:"):]
+    assert finally_block.index("force_live_switches_off") < finally_block.index("moodle-fault-reset.sh")
+    assert '"SAFE_EXECUTOR_LIVE_ENABLED": "false"' in source and '"MOODLE_SAFE_ACTION_LIVE_ENABLED": "false"' in source
