@@ -78,8 +78,30 @@ def test_backup_script_refuses_unknown_commands_and_modes(args):
     assert _script(*args, confirm="staging").returncode == 64
 
 
-def test_backup_script_is_scoped_to_the_synthetic_fixture_namespace():
+NODE_TOOL = ROOT / "ansible/files/moodle-monitoring/moodle-fixture-rpo.sh"
+
+
+def test_node_tool_syntax_and_refusals():
+    assert subprocess.run(["bash", "-n", str(NODE_TOOL)]).returncode == 0
+    done = subprocess.run(["bash", str(NODE_TOOL), "inject"], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 77                                    # needs --confirm-staging
+    assert subprocess.run(["bash", str(NODE_TOOL), "drop"], capture_output=True, timeout=30).returncode == 64
+
+
+def test_node_tool_is_scoped_to_the_synthetic_fixture_namespace():
+    text = NODE_TOOL.read_text()
+    assert "ns=local_rpo_hb" in text
+    assert text.count('$argv[1] !== "local_rpo_hb"') == 2 and '$ns !== "local_rpo_hb"' in text   # inject, reset, restore
+    upper = text.upper()
+    assert "TRUNCATE" not in upper and "DROP TABLE" not in upper and "EXECUTE(" not in upper
+
+
+def test_node_tool_never_restores_from_a_suspect_backup():
+    text = NODE_TOOL.read_text()
+    assert 'good_backups() { find "$backup_dir" -maxdepth 1 -name "$ns-*.json"' in text   # suspect-* never matches
+    assert 'file="$backup_dir/suspect-$ns-$stamp.json"' in text
+
+
+def test_operator_wrapper_only_calls_the_reviewed_node_tool():
     text = SCRIPT.read_text()
-    assert "namespace=local_rpo_hb" in text
-    assert text.count('$argv[1] !== "local_rpo_hb"') == 1 and '$ns !== "local_rpo_hb"' in text  # inject + restore guards
-    assert "DROP " not in text.upper().replace("DROP-", "") and "TRUNCATE" not in text.upper()
+    assert "tool=/usr/local/sbin/moodle-fixture-rpo" in text and "docker exec" not in text and "php" not in text

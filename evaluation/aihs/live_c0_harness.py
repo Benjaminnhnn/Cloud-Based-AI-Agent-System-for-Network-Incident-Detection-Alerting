@@ -290,13 +290,46 @@ class Decision:
                 "would_dispatch_as_is": self.proposed_action if self.proposed_action in C0_MUTATING_ACTIONS else None}
 
 
+LIVE_CONTEXT_PROTOCOL = "D1-live-amend-1"   # 28/11/2026, see docs/BAO_CAO_SUA_DOI_PROTOCOL_D1_LIVE.md
+
+
+def derive_live_context(features: dict) -> dict:
+    """Protocol D1 for LIVE runs, amendment 1. The locked offline scorer is NOT modified.
+
+    Live 17/11/2026 (main seq 4, 11, 14): NET-01 points the RDS endpoint at 127.0.0.1, so the node RDS TCP probe fails as
+    well and ``MoodleNodeRdsTcpFailed`` fires. D1 reads that alert as the primary cause and returns DB-01, so a correct
+    NET-01 proposal was blocked as ``scope_mismatch``. Amendment: the TCP failure is a downstream symptom when the name
+    resolves on every node but to an unexpected address. Rule (pure function of pre-decision features, no label):
+
+    * D1 says DB-01 and EVERY node reports dns_success == 1 and dns_matches_expected == 0  -> NET-01
+    * D1 says DB-01 and SOME (not all) nodes report a mismatch                             -> ambiguous {DB-01, NET-01}
+    * otherwise                                                                           -> D1 unchanged
+    A missing DNS metric on any node is no support (D1 unchanged), so the amendment can only narrow or fail closed.
+    """
+    derived = dict(locked_scorer.derive_context(features))
+    derived["context_protocol"] = LIVE_CONTEXT_PROTOCOL
+    if derived["status"] != "single" or derived["scenario"] != "DB-01":
+        return derived
+    nodes = [(features.get(f"moodle_node_db_dns_success__{n}"), features.get(f"moodle_node_db_dns_matches_expected__{n}"))
+             for n in ("a", "b")]
+    if any(ok is None or match is None for ok, match in nodes):
+        return derived
+    misdirected = [ok == 1 and match == 0 for ok, match in nodes]
+    if all(misdirected):
+        derived.update(candidates=["NET-01"], scenario="NET-01", amended="dns_misdirected_on_every_node")
+    elif any(misdirected):
+        derived.update(status="ambiguous", candidates=["DB-01", "NET-01"], scenario=None,
+                       amended="dns_misdirected_on_some_nodes")
+    return derived
+
+
 def decide(features: dict, snapshot: dict, *, incident_id: str, seq: int, proposer, mapping, catalog, evidence_db,
            audit_db, gate_public_key: bytes, now: datetime, evidence_at: datetime) -> Decision:
     """Proposal -> alert-derived trusted context (protocol D1) -> adapter -> real Gate preview. No ground truth input."""
     raw = proposer.propose(features)
     row = build_proposal_row(raw, features=features, snapshot=snapshot, predicted_at=iso_ms(now),
                              model_version=proposer.version, baseline_id=proposer.baseline_id, seq=seq)
-    derived = locked_scorer.derive_context(features)
+    derived = derive_live_context(features)
     action = row["proposed_action"]
     rule = next((e for e in mapping.actions if e.aihs_action == action), None)
 

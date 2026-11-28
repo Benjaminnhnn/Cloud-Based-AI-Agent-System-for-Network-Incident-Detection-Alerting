@@ -94,6 +94,8 @@ _S3_3_REMEDIATIONS = {
     "CON-01": ("MoodleWebContainerMissing", "start_reviewed_compose_service", "moodle-app", "moodle-app-b"),
     # SEC-02 is not a thesis7 scenario; kept for the AIHS C0-C3 campaign.
     "SEC-02": ("MoodleSyntheticTransactionFailed", "restore_fixture_directory_mode", "moodledata-volume", "moodledata_synthetic_fixture_directory"),
+    # DATA-01 is not a thesis7 scenario; the RPO drill (accidental deletion -> merge restore from backup).
+    "DATA-01": ("MoodleFixtureDataLoss", "restore_fixture_namespace_from_backup", "postgres-db", "moodle_fixture_rpo_namespace"),
     # Business / Infrastructure workflow remediations (BIZ-01, BIZ-02)
     "BIZ-01": ("MoodleMaintenanceModeStuck", "disable_moodle_cli_maintenance_mode", "moodle-app", "staging_moodle_app"),
     "BIZ-02": ("MoodleAdhocTaskQueueStuck", "restart_moodle_cron_service", "moodle-app", "staging_moodle_app"),
@@ -104,6 +106,7 @@ _S3_3_DIAGNOSES = {
     "NET-01": "application_path_not_isolated",
     "CON-01": "web_container_not_running",
     "SEC-02": "application_path_not_isolated",
+    "DATA-01": "fixture_data_below_good_backup",
     "BIZ-01": "moodle_maintenance_mode_stuck",
     "BIZ-02": "moodle_adhoc_task_queue_stuck",
 }
@@ -159,6 +162,12 @@ SCENARIO_REMEDIATION_DISPOSITION: dict[str, dict[str, str]] = {
         "catalog_action_id": "restore_fixture_directory_mode",
         "target_scope": "moodledata_synthetic_fixture_directory",
         "reason": "AIHS-only (not a thesis7 scenario): allowlisted staging remediation candidate when the fixture directory mode-zero marker and dependency probes match.",
+    },
+    "DATA-01": {
+        "disposition": "s3_3_live_allowlisted",
+        "catalog_action_id": "restore_fixture_namespace_from_backup",
+        "target_scope": "moodle_fixture_rpo_namespace",
+        "reason": "RPO drill (not a thesis7 scenario): approval-gated merge restore of the synthetic fixture namespace from the newest good backup when the node A integrity check reports loss and both web containers run.",
     },
     **BUSINESS_SCENARIO_REMEDIATION_DISPOSITION,
 }
@@ -299,6 +308,13 @@ def plan_moodle_s3_3_remediation(
         and matches("moodle_node_web_running", {"moodle-app-a": 1.0, "moodle-app-b": 1.0})
     ):
         candidates.append("BIZ-02")
+    # DATA-01 (RPO drill). Backups live on node A only, so node B always reports no loss.
+    if alert_name == _S3_3_REMEDIATIONS["DATA-01"][0] and (
+        matches("moodle_fixture_rpo_loss_detected", {"moodle-app-a": 1.0, "moodle-app-b": 0.0})
+        and matches("moodle_fixture_rpo_probe_success", {"moodle-app-a": 1.0, "moodle-app-b": 1.0})
+        and matches("moodle_node_web_running", {"moodle-app-a": 1.0, "moodle-app-b": 1.0})
+    ):
+        candidates.append("DATA-01")
     if (
         len(candidates) != 1
         or diagnosis.get("cause_code") != _S3_3_DIAGNOSES[candidates[0]]

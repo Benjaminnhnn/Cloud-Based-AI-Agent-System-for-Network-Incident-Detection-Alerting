@@ -49,6 +49,9 @@ _ALL_QUERY_IDS = (
     "moodle_rds_sg_public_ingress_rules",
     "moodle_rds_sg_audit_success",
     "moodle_adhoc_queue_probe_success",
+    # DATA-01 (RPO drill): fixture integrity versus the newest good backup
+    "moodle_fixture_rpo_loss_detected",
+    "moodle_fixture_rpo_probe_success",
 )
 # SEC-01 is diagnosed but never remediated by the agent; the planner maps it
 # to a human-only disposition.
@@ -76,6 +79,15 @@ _BUSINESS_ALERT_RULES = {
         1.0,
         "moodle_adhoc_task_queue_stuck",
         "Moodle ad-hoc/scheduled task queue has overdue locked tasks and cron service requires infrastructure restart",
+        True,
+        True,
+    ),
+    # DATA-01 (RPO drill, not a thesis7 scenario). Writes keep succeeding, so availability probes stay green.
+    "MoodleFixtureDataLoss": (
+        "moodle_fixture_rpo_loss_detected",
+        1.0,
+        "fixture_data_below_good_backup",
+        "Acknowledged rows of the synthetic fixture namespace are missing compared with the newest good backup (accidental deletion); a restore from that backup is required",
         True,
         True,
     ),

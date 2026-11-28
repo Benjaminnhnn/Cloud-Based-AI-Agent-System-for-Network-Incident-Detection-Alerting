@@ -67,7 +67,7 @@ def _forced_command_map() -> dict[str, str]:
 
 def _host_actions() -> set[str]:
     script = _playbook_script("/usr/local/sbin/moodle-safe-executor")
-    return set(re.findall(r"^\s*([A-Z]{2,3}-0[0-9](?:-ROLLBACK)?)\)", script, re.MULTILINE))
+    return set(re.findall(r"^\s*([A-Z]{2,4}-0[0-9](?:-ROLLBACK)?)\)", script, re.MULTILINE))
 
 
 def _mutation_scopes() -> set[tuple[str, str, str]]:

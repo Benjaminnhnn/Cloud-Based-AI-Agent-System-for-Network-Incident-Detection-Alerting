@@ -57,6 +57,7 @@ MOODLE_ALERT_RESOURCE_MAP: dict[str, str] = {
     "MoodleMaintenanceModeStuck": "moodle-app",
     "MoodleAdhocTaskQueueStuck": "moodle-app",
     "MoodleAdhocQueueProbeFailed": "moodle-app",
+    "MoodleFixtureDataLoss": "postgres-db",
     "MoodleDatabasePortExposure": "postgres-db",
     "MoodleRdsIngressAuditFailed": "postgres-db",
     "LogFileErrorDetected": "ai-agent",

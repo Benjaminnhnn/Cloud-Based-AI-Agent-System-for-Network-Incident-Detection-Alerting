@@ -195,6 +195,10 @@ def test_safe_executor_compensation_ids_match_operator_approval_and_forced_comma
             "restore_fixture_directory_mode": ("moodledata_synthetic_fixture_directory", ("a",)),
             "reconcile_sec02_safe_baseline": ("moodledata_synthetic_fixture_directory", ("a",)),
         },
+        "DATA-01": {  # RPO drill (not a thesis7 scenario)
+            "restore_fixture_namespace_from_backup": ("moodle_fixture_rpo_namespace", ("a",)),
+            "reconcile_data01_safe_baseline": ("moodle_fixture_rpo_namespace", ("a",)),
+        },
         "BIZ-01": {
             "disable_moodle_cli_maintenance_mode": ("staging_moodle_app", ("a",)),
             "enable_moodle_cli_maintenance_mode": ("staging_moodle_app", ("a",)),

@@ -34,6 +34,11 @@ CATALOG = {
         "restore_fixture_directory_mode": "moodledata_synthetic_fixture_directory",
         "reconcile_sec02_safe_baseline": "moodledata_synthetic_fixture_directory",
     },
+    # DATA-01 is not a thesis7 scenario; the RPO drill.
+    "DATA-01": {
+        "restore_fixture_namespace_from_backup": "moodle_fixture_rpo_namespace",
+        "reconcile_data01_safe_baseline": "moodle_fixture_rpo_namespace",
+    },
     "BIZ-01": {
         "disable_moodle_cli_maintenance_mode": "staging_moodle_app",
         "enable_moodle_cli_maintenance_mode": "staging_moodle_app",

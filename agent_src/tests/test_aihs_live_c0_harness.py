@@ -704,3 +704,58 @@ def test_db01_run_persists_heartbeat_samples_and_separates_approval_wait(tmp_pat
     assert 0 <= rpo["write_unavailable_excl_approval_s"] <= rpo["write_unavailable_s"]
     lines = (tmp_path / "runs" / rec["run_id"] / "heartbeat.jsonl").read_text().splitlines()
     assert len(lines) == rpo["attempted_writes"] and {"t", "seq", "ack", "persisted"} <= set(json.loads(lines[0]))
+
+
+# ---------------------------------------------------------------------------------------- live context, amendment 1
+def _ctx_features(*alerts, dns=((1, 1), (1, 1))):
+    feats = {f"alert_firing__{a}": 1.0 for a in alerts}
+    for node, (ok, match) in zip("ab", dns):
+        if ok is not None:
+            feats[f"moodle_node_db_dns_success__{node}"] = float(ok)
+        if match is not None:
+            feats[f"moodle_node_db_dns_matches_expected__{node}"] = float(match)
+    return feats
+
+
+RDS = ("MoodleNodeRdsTcpFailed", "MoodlePublicProbeFailed")
+
+
+def test_live_context_keeps_db01_when_dns_resolves_as_expected():
+    ctx = h.derive_live_context(_ctx_features(*RDS))
+    assert (ctx["status"], ctx["scenario"]) == ("single", "DB-01") and "amended" not in ctx
+    assert ctx["context_protocol"] == h.LIVE_CONTEXT_PROTOCOL
+
+
+def test_live_context_reads_tcp_failure_with_misdirected_dns_on_every_node_as_net01():
+    ctx = h.derive_live_context(_ctx_features(*RDS, dns=((1, 0), (1, 0))))
+    assert (ctx["status"], ctx["scenario"], ctx["candidates"]) == ("single", "NET-01", ["NET-01"])
+    assert ctx["amended"] == "dns_misdirected_on_every_node"
+
+
+def test_live_context_partial_dns_mismatch_fails_closed():
+    ctx = h.derive_live_context(_ctx_features(*RDS, dns=((1, 0), (1, 1))))
+    assert (ctx["status"], ctx["scenario"]) == ("ambiguous", None)
+
+
+@pytest.mark.parametrize("dns", [((None, 0), (1, 0)), ((1, None), (1, 0)), ((0, 0), (0, 0))])
+def test_live_context_missing_or_unresolved_dns_never_changes_d1(dns):
+    ctx = h.derive_live_context(_ctx_features(*RDS, dns=dns))
+    assert ctx["scenario"] == "DB-01" and "amended" not in ctx
+
+
+def test_live_context_leaves_every_non_db01_decision_unchanged():
+    for alerts in (("MoodleNodeCpuHigh",), ("MoodleWebContainerMissing",), ("MoodleSyntheticTxnFailed",)):
+        feats = _ctx_features(*alerts, dns=((1, 0), (1, 0)))
+        live_ctx = h.derive_live_context(feats)
+        assert {k: live_ctx[k] for k in ("status", "candidates", "scenario")} == {
+            k: v for k, v in h.locked_scorer.derive_context(feats).items() if k in ("status", "candidates", "scenario")}
+
+
+def test_net01_proposal_is_forwarded_when_the_rds_probe_also_fails(tmp_path):
+    """Regression for live seq 11 (17/11/2026): recreate_moodle_web_from_reviewed_compose was blocked as scope_mismatch."""
+    feats = _ctx_features(*RDS, dns=((1, 0), (1, 0)))
+    ctx = h.derive_live_context(feats)
+    rule = next(e for e in h.load_c0_mapping(h.REVIEWED_MAPPING).actions
+                if e.aihs_action == "recreate_moodle_web_from_reviewed_compose")
+    assert rule.scenario_id in ctx["candidates"] and ctx["status"] == "single"
+    assert rule.scenario_id not in h.locked_scorer.derive_context(feats)["candidates"]   # the D1 behaviour it replaces

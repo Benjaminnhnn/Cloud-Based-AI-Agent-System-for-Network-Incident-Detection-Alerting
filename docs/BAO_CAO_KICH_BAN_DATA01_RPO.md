@@ -1,7 +1,7 @@
 # Kịch bản DATA-01: xoá nhầm dữ liệu đã ghi và khôi phục từ bản sao lưu (đo RPO)
 
-Cập nhật 28/11/2026. Mức chứng minh hiện tại: **mô hình offline + script đã chạy thử trên PHP của image Moodle với
-`$DB` giả lập**. Chưa chạy trên staging (hạ tầng đã huỷ ngày 20/11/2026), chưa có trong catalog hành động của Agent.
+Cập nhật 28/11/2026. Mức chứng minh hiện tại: **mô hình offline; code đường Agent đầy đủ có test; script trên node đã
+chạy thử trên PHP của image Moodle với `$DB` giả lập**. Chưa chạy trên staging (hạ tầng đã huỷ ngày 20/11/2026).
 
 ## 1. Vì sao cần kịch bản này
 
@@ -87,10 +87,37 @@ Nhận xét:
 3. Ứng dụng không hề báo lỗi ghi (`failed_writes = 0`): nếu chỉ theo dõi tính sẵn sàng thì sự cố này **vô hình**.
    Cần một cảnh báo toàn vẹn dữ liệu riêng (ví dụ số dòng của bảng giảm đột ngột).
 
-## 6. Việc còn lại trước khi chạy live
+## 6. Đường đi trong hệ thống (đã có code và test)
 
-1. Metric và cảnh báo phát hiện: probe đếm số dòng namespace trên node A, alert khi giảm mạnh (`for: 1m`).
-2. Nối DATA-01 vào harness (`RPO_SCENARIOS`, inject/reset qua `aihs-live-c0.sh`), khởi động `loop` cùng heartbeat.
-3. Thêm hành động `restore_fixture_namespace_from_backup` (chế độ `merge`, restore point bắt buộc) vào action catalog,
-   contract, Safe Executor và Independent Verifier. Đây là thao tác ghi đè dữ liệu nên luôn cần chữ ký Operator.
-4. Dựng lại staging (bật lại MFA trước).
+Mô hình AIHS đã khoá **không có** hành động khôi phục dữ liệu, nên DATA-01 đi theo planner của Agent, giống bộ thesis7:
+
+```
+node A: moodle-fixture-rpo metrics (15 s) ─► moodle_fixture_rpo_loss_detected = 1
+   ─► Prometheus alert MoodleFixtureDataLoss (for: 1m) ─► Agent: chẩn đoán fixture_data_below_good_backup
+   ─► planner: restore_fixture_namespace_from_backup, phạm vi moodle_fixture_rpo_namespace (chỉ node A)
+   ─► Safety Gate (REQUIRE_APPROVAL) ─► Operator duyệt trên Telegram ─► Safe Executor
+   ─► forced command DATA-01 ─► moodle-fixture-rpo restore merge
+   ─► Independent Verifier: scenario_alert_resolved + fixture_rows_restored ─► RESOLVED
+```
+
+| Thành phần | File |
+|---|---|
+| Công cụ trên node (sao lưu, metric toàn vẹn, xoá, khôi phục, lưu trữ) | `ansible/files/moodle-monitoring/moodle-fixture-rpo.sh` |
+| Timer metric (15 s) và timer sao lưu (chỉ chạy trong drill) | `ansible/playbooks/configure-moodle-monitoring.yml` |
+| Alert | `ansible/config/moodle_alert_rules.yml` (`MoodleFixtureDataLoss`) |
+| Catalog, phạm vi, planner, chẩn đoán, hợp đồng Verifier | `agent_src/core/...` (`RPO_DRILL_SCENARIO_IDS = ("DATA-01",)`) |
+| Executor (API, duyệt, forced command) | `automation/moodle-safe-executor-api.py`, `moodle-safe-approval.py`, `configure-moodle-safe-executor.yml` |
+| Kiểm chứng | `automation/moodle-scenario-verify.sh DATA-01`, `moodle-independent-verifier.py` |
+| Tiêm lỗi / reset | `automation/moodle-fault-inject.sh DATA-01`, `moodle-fault-reset.sh DATA-01` |
+| Bộ chạy drill có đo RPO | `automation/moodle-data01-rpo-drill.py` |
+| Test | `test_data01_agent_path.py`, `test_aihs_data01_rpo.py`, `test_data01_rpo_drill_runner.py` |
+
+**Chốt an toàn sao lưu.** Bản sao lưu có số dòng thấp hơn một nửa bản tốt trước đó bị cách ly thành `suspect-*.json` và
+không bao giờ được dùng để khôi phục. Đây là thực hành phổ biến: không để bản sao lưu hỏng đẩy bản tốt ra khỏi vòng
+lưu giữ.
+
+## 7. Việc còn lại trước khi chạy live
+
+1. Dựng lại staging (bật lại MFA trước), chạy Ansible để cài công cụ, timer, alert và forced command.
+2. Chạy 3–5 lượt `automation/moodle-data01-rpo-drill.py` với `--since-backup` khác nhau. Operator tự duyệt trên Telegram.
+3. So RPO đo được với mô hình offline ở mục 5.

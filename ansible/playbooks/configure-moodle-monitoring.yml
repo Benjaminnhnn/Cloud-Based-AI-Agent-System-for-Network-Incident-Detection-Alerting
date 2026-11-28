@@ -173,6 +173,87 @@
       register: moodle_node_probe_sample
       failed_when: not moodle_node_probe_sample.stat.exists
 
+    # DATA-01 (RPO drill): fixture-scoped backup/integrity/restore tool. The integrity metric runs on both nodes
+    # (node B has no backups, so it always reports loss_detected 0); the backup timer is installed but only
+    # started by `automation/moodle-fixture-backup.sh schedule start` during a drill.
+    - name: Install the DATA-01 fixture backup and integrity tool
+      tags: [moodle_node_probes, moodle_fixture_rpo]
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../files/moodle-monitoring/moodle-fixture-rpo.sh"
+        dest: /usr/local/sbin/moodle-fixture-rpo
+        owner: root
+        group: root
+        mode: '0750'
+
+    - name: Install DATA-01 fixture units
+      tags: [moodle_node_probes, moodle_fixture_rpo]
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ item.name }}"
+        owner: root
+        group: root
+        mode: '0644'
+        content: "{{ item.content }}"
+      loop:
+        - name: moodle-fixture-rpo-metrics.service
+          content: |
+            [Unit]
+            Description=Publish the DATA-01 fixture integrity metric
+            After=docker.service
+
+            [Service]
+            Type=oneshot
+            ExecStart=/usr/local/sbin/moodle-fixture-rpo metrics
+            TimeoutStartSec=60
+        - name: moodle-fixture-rpo-metrics.timer
+          content: |
+            [Unit]
+            Description=Refresh the DATA-01 fixture integrity metric
+
+            [Timer]
+            OnBootSec=30s
+            OnUnitActiveSec=15s
+            AccuracySec=1s
+            Unit=moodle-fixture-rpo-metrics.service
+
+            [Install]
+            WantedBy=timers.target
+        - name: moodle-fixture-rpo-backup.service
+          content: |
+            [Unit]
+            Description=Back up the DATA-01 synthetic fixture namespace
+            After=docker.service
+
+            [Service]
+            Type=oneshot
+            ExecStart=/usr/local/sbin/moodle-fixture-rpo backup
+            TimeoutStartSec=120
+        - name: moodle-fixture-rpo-backup.timer
+          content: |
+            [Unit]
+            Description=Periodic DATA-01 fixture backup (started only during an RPO drill)
+
+            [Timer]
+            OnActiveSec=1s
+            OnUnitActiveSec={{ moodle_fixture_backup_interval | default('300s') }}
+            AccuracySec=1s
+            Unit=moodle-fixture-rpo-backup.service
+
+    - name: Enable the DATA-01 integrity metric timer
+      tags: [moodle_node_probes, moodle_fixture_rpo]
+      ansible.builtin.systemd:
+        name: moodle-fixture-rpo-metrics.timer
+        enabled: true
+        state: restarted
+        daemon_reload: true
+
+    - name: Keep the DATA-01 backup timer stopped outside a drill
+      tags: [moodle_node_probes, moodle_fixture_rpo]
+      ansible.builtin.systemd:
+        name: moodle-fixture-rpo-backup.timer
+        enabled: false
+        state: stopped
+        daemon_reload: true
+
     - name: Remove legacy synthetic timer from application nodes
       ansible.builtin.shell:
         cmd: |

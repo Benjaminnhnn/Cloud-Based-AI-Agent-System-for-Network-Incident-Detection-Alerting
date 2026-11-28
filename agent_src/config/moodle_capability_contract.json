@@ -215,6 +215,14 @@
       "hosts": [
         "moodle-app-a"
       ]
+    },
+    "moodle_fixture_rpo_namespace": {
+      "resource_ids": [
+        "postgres-db"
+      ],
+      "hosts": [
+        "moodle-app-a"
+      ]
     }
   },
   "scenario_capabilities": {

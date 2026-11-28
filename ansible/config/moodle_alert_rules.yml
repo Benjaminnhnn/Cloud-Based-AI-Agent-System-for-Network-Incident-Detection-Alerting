@@ -120,6 +120,13 @@ groups:
         for: 5m
         labels: {severity: critical, service: moodle, environment: staging, resource_id: moodle-app, runbook: moodle-maintenance-mode}
         annotations: {summary: "Moodle CLI maintenance mode has stayed enabled for 5 minutes on {{ $labels.instance }}"}
+      # DATA-01: data-integrity symptom (live rows of the synthetic fixture fell below half of the newest good
+      # backup). Write availability stays green during this fault, so no other alert would fire.
+      - alert: MoodleFixtureDataLoss
+        expr: moodle_fixture_rpo_loss_detected{job="moodle_node"} == 1
+        for: 1m
+        labels: {severity: critical, service: moodle, environment: staging, resource_id: postgres-db, runbook: moodle-data-integrity}
+        annotations: {summary: Moodle fixture data fell below the newest good backup}
       - alert: MoodleAdhocTaskQueueStuck
         expr: moodle_adhoc_tasks_overdue_count{job="moodle_node"} >= 1
         for: 5m

@@ -87,6 +87,7 @@
               fi ;;
             NET-01) docker compose --env-file /opt/moodle/release/moodle-runtime.env -f /opt/moodle/release/docker-compose.yml up -d --force-recreate moodle-web ;;
             CON-01) docker compose --env-file /opt/moodle/release/moodle-runtime.env -f /opt/moodle/release/docker-compose.yml up -d --wait moodle-web ;;
+            DATA-01) /usr/local/sbin/moodle-fixture-rpo restore merge ;;
             SEC-02) install -d -o 1000 -g 1000 -m 0770 '{{ moodledata_path }}/synthetic-fixtures'; chown 1000:1000 '{{ moodledata_path }}/synthetic-fixtures'; chmod 0770 '{{ moodledata_path }}/synthetic-fixtures' ;;
             BIZ-01)
               # Re-check at execution time: disabling maintenance during an
@@ -122,6 +123,8 @@
               scenario=CON-01 ;;
             SEC-02|restore_fixture_directory_mode|reconcile_sec02_safe_baseline)
               scenario=SEC-02 ;;
+            DATA-01|restore_fixture_namespace_from_backup|reconcile_data01_safe_baseline)
+              scenario=DATA-01 ;;
             BIZ-01|disable_moodle_cli_maintenance_mode)
               scenario=BIZ-01 ;;
             BIZ-01-ROLLBACK|enable_moodle_cli_maintenance_mode)

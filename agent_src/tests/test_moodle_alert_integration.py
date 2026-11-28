@@ -578,16 +578,17 @@ def test_moodle_alert_strictly_follows_single_runtime_path_and_isolates_legacy(
 def test_all_seven_thesis_scenarios_have_explicit_remediation_disposition_and_valid_catalog_entries() -> None:
     """Verify 7-scenario coverage: 6 live-allowlisted and 1 human-only escalation (SEC-01)."""
     from core.moodle.planner import SCENARIO_REMEDIATION_DISPOSITION, describe_moodle_remediation_disposition
-    from core.safety.action_catalog import AIHS_ONLY_SCENARIO_IDS, ActionCatalog
+    from core.safety.action_catalog import AIHS_ONLY_SCENARIO_IDS, RPO_DRILL_SCENARIO_IDS, ActionCatalog
 
-    assert set(SCENARIO_REMEDIATION_DISPOSITION) == set(_MOODLE_SCENARIOS) | set(AIHS_ONLY_SCENARIO_IDS)
+    extra = set(AIHS_ONLY_SCENARIO_IDS) | set(RPO_DRILL_SCENARIO_IDS)
+    assert set(SCENARIO_REMEDIATION_DISPOSITION) == set(_MOODLE_SCENARIOS) | extra
     catalog = ActionCatalog.load_moodle_catalog()
 
     s3_3 = {k for k, v in SCENARIO_REMEDIATION_DISPOSITION.items() if v["disposition"] == "s3_3_live_allowlisted"}
     human_only = {k for k, v in SCENARIO_REMEDIATION_DISPOSITION.items() if v["disposition"] == "human_only_escalation"}
     shadow_escalated = {k for k, v in SCENARIO_REMEDIATION_DISPOSITION.items() if v["disposition"] == "escalated_shadow_only"}
 
-    assert s3_3 == {"BIZ-01", "BIZ-02", "DB-01", "RES-01", "NET-01", "CON-01"} | set(AIHS_ONLY_SCENARIO_IDS)
+    assert s3_3 == {"BIZ-01", "BIZ-02", "DB-01", "RES-01", "NET-01", "CON-01"} | extra
     assert human_only == {"SEC-01"}
     assert shadow_escalated == set()
 

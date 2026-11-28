@@ -31,3 +31,22 @@ infrastructure layer; the agent never edits Moodle configuration or
   failing tasks and needs a human review of the task logs.
 - Recovery requires the Independent Verifier: student course access with
   HTTP 200 for BIZ-01; cron active and zero overdue ad-hoc tasks for BIZ-02.
+
+## Fixture data loss and restore from backup (DATA-01, RPO drill)
+
+`MoodleFixtureDataLoss` fires when the node A integrity check reports that the
+live rows of the synthetic fixture namespace (`config_plugins`,
+`plugin = local_rpo_hb`) fell below half of the newest good backup. Writes keep
+succeeding, so availability probes and the synthetic transaction stay green.
+
+- Evidence: `moodle_fixture_rpo_loss_detected` is 1 on node A and 0 on node B
+  (backups live on node A only), `moodle_fixture_rpo_probe_success` is 1 on both
+  nodes, and both web containers run.
+- The reviewed action is `restore_fixture_namespace_from_backup` on the
+  `moodle_fixture_rpo_namespace` scope: a **merge** restore from the newest good
+  backup that re-inserts missing rows only, so writes made after the incident
+  survive. A full replace restore is a human decision, never the agent's.
+- Backups whose row count dropped below half of the previous good backup are
+  quarantined as suspect and are never restore candidates.
+- Never touch any other table or namespace. Data written between the last good
+  backup and the deletion is lost by design; that window is the measured RPO.

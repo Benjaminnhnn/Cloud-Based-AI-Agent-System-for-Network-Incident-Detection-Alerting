@@ -29,6 +29,7 @@ _OBSERVED_SIGNAL_RESOURCES = {
     "MoodleAdhocTaskQueueStuck": "moodle-app",
     "cron_container_stopped": "moodle-app",
     "adhoc_tasks_overdue": "moodle-app",
+    "MoodleFixtureDataLoss": "postgres-db",
 }
 
 class CommunicationContract(BaseModel):

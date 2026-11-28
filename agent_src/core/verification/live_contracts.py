@@ -56,6 +56,15 @@ MOODLE_LIVE_CONTRACTS: dict[str, dict[str, list[str]]] = {
             "efs_mount_metric_is_one",
         ],
     },
+    # DATA-01 is not a thesis7 scenario; the RPO drill.
+    "DATA-01": {
+        "allowed": ["common_synthetic_transaction"],
+        "forbidden": ["internet_to_postgresql_blocked"],
+        "related": [
+            "scenario_alert_resolved",
+            "fixture_rows_restored",
+        ],
+    },
     # -----------------------------------------------------------------------
     # Business / Infrastructure Scenarios (BIZ-01, BIZ-02)
     # Check names must equal the ids automation/moodle-scenario-verify.sh

@@ -16,8 +16,11 @@ case "$scenario" in
   CON-01) expected_scope=moodle-app-b; alert_name=MoodleWebContainerMissing; alert_timeout=150 ;;
   BIZ-01) expected_scope=staging_moodle_app; alert_name=MoodleMaintenanceModeStuck; alert_timeout=420 ;;
   BIZ-02) expected_scope=staging_moodle_app; alert_name=MoodleAdhocTaskQueueStuck; alert_timeout=420 ;;
+  # RPO drill (not a thesis7 scenario); run it through automation/moodle-data01-rpo-drill.py, which keeps the
+  # heartbeat and the backup schedule running around this drill.
+  DATA-01) expected_scope=moodle_fixture_rpo_namespace; alert_name=MoodleFixtureDataLoss; alert_timeout=300 ;;
   *)
-    echo "This Agent handoff drill covers the live-allowlisted thesis scenarios DB-01, RES-01, NET-01, CON-01, BIZ-01 and BIZ-02." >&2
+    echo "This Agent handoff drill covers the live-allowlisted thesis scenarios DB-01, RES-01, NET-01, CON-01, BIZ-01 and BIZ-02 (and the RPO drill DATA-01)." >&2
     exit 64
     ;;
 esac

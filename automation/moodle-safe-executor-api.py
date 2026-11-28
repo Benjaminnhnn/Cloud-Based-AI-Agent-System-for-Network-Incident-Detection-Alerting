@@ -48,6 +48,9 @@ CATALOG = {
     # SEC-02 is not a thesis7 scenario; kept for the AIHS C0-C3 campaign.
     ("SEC-02", "restore_fixture_directory_mode", "moodledata_synthetic_fixture_directory"): ("a",),
     ("SEC-02", "reconcile_sec02_safe_baseline", "moodledata_synthetic_fixture_directory"): ("a",),
+    # DATA-01 is not a thesis7 scenario; the RPO drill (node A holds the backups).
+    ("DATA-01", "restore_fixture_namespace_from_backup", "moodle_fixture_rpo_namespace"): ("a",),
+    ("DATA-01", "reconcile_data01_safe_baseline", "moodle_fixture_rpo_namespace"): ("a",),
     # The maintenance flag lives on shared EFS and cron runs only on node A.
     ("BIZ-01", "disable_moodle_cli_maintenance_mode", "staging_moodle_app"): ("a",),
     ("BIZ-01", "enable_moodle_cli_maintenance_mode", "staging_moodle_app"): ("a",),

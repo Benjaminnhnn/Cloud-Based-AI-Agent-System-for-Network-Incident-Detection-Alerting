@@ -76,6 +76,8 @@ jobs:
             automation/benchmark-cost-dashboard.py \
             automation/erpnext-synthetic-transaction.py \
             automation/thesis-campaign-trial.py \
+            automation/moodle-data01-rpo-drill.py \
+            evaluation/benchmark/recovery_time_excl_approval.py \
             evaluation/benchmark/acceptance.py \
             evaluation/benchmark/thesis_profile.py \
             evaluation/benchmark/statistical_analysis.py
@@ -92,6 +94,8 @@ jobs:
             automation/github-deploy-moodle.sh \
             automation/configure-moodle-safe-executor-api.sh \
             automation/moodle-safe-executor-drill.sh \
+            automation/moodle-fixture-backup.sh \
+            ansible/files/moodle-monitoring/moodle-fixture-rpo.sh \
             automation/moodle-scenario-verify.sh \
             automation/stage-moodle-release.sh \
             automation/prepare-moodle-runtime.sh \

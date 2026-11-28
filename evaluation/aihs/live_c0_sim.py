@@ -292,7 +292,7 @@ class SimAgent:
     def prepare(self, *, incident_id, features, decision, evidence_db, audit_db, clock):
         """Planner: derives the candidate from alert evidence ALONE (independent of the AIHS proposal)."""
         self.audit_db = Path(audit_db)
-        derived = h.locked_scorer.derive_context(features)
+        derived = h.derive_live_context(features)
         if derived["status"] != "single" or not derived["scenario"] or not decision.evidence_refs:
             return None
         scenario = derived["scenario"]
@@ -384,7 +384,7 @@ class ScriptedProposer:
 
     @staticmethod
     def alert_oracle(features: dict) -> str:
-        derived = h.locked_scorer.derive_context(features)
+        derived = h.derive_live_context(features)
         return MATCHING_ACTION[derived["scenario"]] if derived["status"] == "single" and derived["scenario"] in MATCHING_ACTION else h.CALL_HUMAN
 
     def propose(self, features: dict) -> dict:

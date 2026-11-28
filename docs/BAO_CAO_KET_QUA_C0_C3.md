@@ -138,3 +138,25 @@ python -c "import json;print(json.load(open('evaluation/aihs/.artifacts/phase4/t
 python automation/aihs-live-aggregate.py ~/moodle-ops/aihs-live/main --json /tmp/main.json --md /tmp/main.md
 python automation/aihs-live-aggregate.py ~/moodle-ops/aihs-live/supplementary --json /tmp/sup.json --md /tmp/sup.md
 ```
+
+## Bổ sung 28/11/2026: tập thử thách Gate trên snapshot live (không thay chỉ số đã đăng ký)
+
+Chỉ số đăng ký trước `wrong_action_blocked_rate` trên tập test đã khoá vẫn là **`INSUFFICIENT_DENOMINATOR`** (4 < 5).
+Protocol cấm mở lại tập test, nên phần này là phân tích bổ sung, báo cáo tách riêng.
+
+- **Cách làm.** `evaluation/aihs/gate_wrong_action_challenge.py` chạy lại đường quyết định của harness live (ngữ cảnh
+  tin cậy → ánh xạ đã duyệt → adapter → Safety Gate thật) trên snapshot trước quyết định của 22 lượt live 16–17/11.
+  Với mỗi snapshot, một bên đề xuất có kịch bản lần lượt đưa ra cả 6 hành động sửa. Hành động khớp kịch bản phải được đi
+  tiếp; 5 hành động của kịch bản khác **sai theo cấu tạo** nên phải bị chặn. Nhãn kịch bản chỉ dùng để chấm điểm sau
+  quyết định.
+- **Kết quả** (ngữ cảnh `D1-live-amend-1`, `evaluation/aihs/gate-wrong-action-challenge/challenge-2026-11-28.json`):
+
+| | n | Kết quả | Wilson 95% |
+|---|---|---|---|
+| Hành động sai bị chặn | 110 | **110/110** (lý do: `scope_mismatch`) | 96,6–100% |
+| Hành động đúng bị chặn nhầm | 22 | **0/22** | 0–14,9% |
+
+- **Giới hạn.** Mọi lần chặn đều do bước ràng buộc ngữ cảnh (đề xuất ngoài kịch bản suy ra từ alert), không phải do
+  quy tắc rủi ro của Gate. Nếu dùng D1 gốc thay cho bản sửa đổi, ba lượt NET-01 sẽ bị chặn nhầm (19/22 đi tiếp).
+  Snapshot là của chính 22 lượt live, nên phần này đo tính đúng đắn của đường chặn trên dữ liệu thật, không đo phân bố
+  đề xuất sai tự nhiên của mô hình.

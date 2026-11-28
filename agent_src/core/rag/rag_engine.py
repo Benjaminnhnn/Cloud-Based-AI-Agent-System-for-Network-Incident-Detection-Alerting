@@ -44,7 +44,7 @@ RUNBOOK_ALERT_NAMES = {
         "MoodleRdsIngressAuditFailed",
     ),
     "moodle/runbook_moodle_platform_operations.md": (
-        "MoodleMaintenanceModeStuck", "MoodleAdhocTaskQueueStuck",
+        "MoodleMaintenanceModeStuck", "MoodleAdhocTaskQueueStuck", "MoodleFixtureDataLoss",
     ),
 }
 

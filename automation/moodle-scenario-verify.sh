@@ -17,10 +17,11 @@ case "$scenario" in
   NET-01) alert_name=MoodleSyntheticTransactionFailed ;;
   CON-01) alert_name=MoodleWebContainerMissing ;;
   SEC-02) alert_name=MoodleSyntheticTransactionFailed ;;
+  DATA-01) alert_name=MoodleFixtureDataLoss ;;
   BIZ-01) alert_name=MoodleMaintenanceModeStuck ;;
   BIZ-02) alert_name=MoodleAdhocTaskQueueStuck ;;
   *)
-    echo "Scenario must be one of the six agent-executable thesis scenarios: BIZ-01, BIZ-02, CON-01, DB-01, RES-01, NET-01 (SEC-01 is human-only), or the AIHS-only SEC-02." >&2
+    echo "Scenario must be one of the six agent-executable thesis scenarios: BIZ-01, BIZ-02, CON-01, DB-01, RES-01, NET-01 (SEC-01 is human-only), the AIHS-only SEC-02, or the RPO drill DATA-01." >&2
     exit 64
     ;;
 esac
@@ -166,6 +167,12 @@ case "$scenario" in
     run_check efs_mount_metric_is_one \
       'Prometheus reports the Moodle EFS mount available on moodle-app-a' \
       remote monitor-ai-01 'curl --fail --silent --get --data-urlencode '\''query=moodle_efs_mount_available{job="moodle_node",instance="moodle-app-a"} == 1'\'' http://127.0.0.1:9090/api/v1/query | jq -e '\''.data.result | length > 0'\'' >/dev/null'
+    ;;
+  DATA-01)
+    # RPO drill (not a thesis7 scenario): the node A integrity check reads, and no longer reports loss.
+    run_check fixture_rows_restored \
+      'Prometheus reports a readable fixture namespace on moodle-app-a with no rows missing against the newest good backup' \
+      remote monitor-ai-01 'curl --fail --silent --get --data-urlencode '\''query=(moodle_fixture_rpo_loss_detected{job="moodle_node",instance="moodle-app-a"} == 0) and on(instance) (moodle_fixture_rpo_probe_success{job="moodle_node",instance="moodle-app-a"} == 1)'\'' http://127.0.0.1:9090/api/v1/query | jq -e '\''.data.result | length > 0'\'' >/dev/null'
     ;;
   BIZ-01)
     run_check moodle_cli_maintenance_disabled \

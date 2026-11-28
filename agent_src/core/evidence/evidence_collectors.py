@@ -177,6 +177,12 @@ BUSINESS_METRIC_QUERIES_BY_ALERT: dict[str, tuple[tuple[str, str], ...]] = {
         ("moodle_cron_container_stopped", 'moodle_cron_container_stopped{job="moodle_node"}'),
         ("moodle_node_web_running", 'moodle_node_web_running{job="moodle_node"}'),
     ),
+    # DATA-01 (RPO drill): data-integrity check against the newest good backup on node A.
+    "MoodleFixtureDataLoss": (
+        ("moodle_fixture_rpo_loss_detected", 'moodle_fixture_rpo_loss_detected{job="moodle_node"}'),
+        ("moodle_fixture_rpo_probe_success", 'moodle_fixture_rpo_probe_success{job="moodle_node"}'),
+        ("moodle_node_web_running", 'moodle_node_web_running{job="moodle_node"}'),
+    ),
 }
 
 # SEC-01: the read-only RDS security-group audit on monitor-ai-01.

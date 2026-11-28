@@ -26,7 +26,7 @@ Giữ **cùng model AIHS, cùng dữ liệu đầu vào và cùng action đượ
 | Action AIHS được duyệt để chạy trên Moodle | **0** mapping `live_reviewed` | `aihs-c0-moodle-reviewed-v1`, `reviewed_for_live` |
 | Lượt AIHS chạy trên staging | **0** lượt | 18 lượt C3 chính + 4 lượt bổ sung đăng ký trước |
 
-**Còn mở (cần con người):** nhãn do một người gán, chưa có người gán thứ hai độc lập; lý do REJECT của seq 2 và seq 13 chưa ghi; ERPNext (PLANNING 9.3) chưa làm. Các chỉ số vẫn `NOT_MEASURABLE` được liệt kê ở mục 5 của báo cáo kết quả.
+**Còn mở (cần con người):** nhãn do một người gán, chưa có người gán thứ hai độc lập; ERPNext (PLANNING 9.3) chưa làm. (Lý do REJECT của seq 2 và seq 13 đã được ghi ngày 17/11/2026, xem `docs/BAO_CAO_KE_HOACH_CHAY_LIVE_C0_C3.md` mục 14.) Cập nhật 28/11/2026: lỗi NET-01 bị chặn `scope_mismatch` đã có sửa đổi protocol live riêng (`docs/BAO_CAO_SUA_DOI_PROTOCOL_D1_LIVE.md`), không đổi protocol offline đã khoá. Các chỉ số vẫn `NOT_MEASURABLE` được liệt kê ở mục 5 của báo cáo kết quả.
 
 ## Bước 1 — Thu dữ liệu đúng thời điểm và gán nhãn độc lập
 

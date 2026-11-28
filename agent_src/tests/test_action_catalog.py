@@ -183,6 +183,10 @@ def test_s3_3_execution_catalog_contains_only_reviewed_s3_2_pairs() -> None:
         "start_reviewed_compose_service",
         "reconcile_con01_safe_baseline",
         "wait_for_alb_target_health",
+        # DATA-01 RPO drill (not a thesis7 scenario)
+        "restore_fixture_namespace_from_backup",
+        "reconcile_data01_safe_baseline",
+        "verify_fixture_rows_restored",
         # AIHS-only SEC-02 (not a thesis7 scenario)
         "restore_fixture_directory_mode",
         "reconcile_sec02_safe_baseline",
@@ -235,8 +239,9 @@ def test_full_catalog_all_mutations_have_reciprocal_rollback_action() -> None:
         )
         if not entry.permission.read_only
     }
-    # 4 S3.3 pairs (8) + AIHS-only SEC-02 pair (2) + 2 Business pairs (4) + 3 ERPNext pairs (6)
-    assert len(reviewed_mutation_ids) == 20
+    # 4 S3.3 pairs (8) + AIHS-only SEC-02 pair (2) + DATA-01 RPO-drill pair (2) + 2 Business pairs (4)
+    # + 3 ERPNext pairs (6)
+    assert len(reviewed_mutation_ids) == 22
     for action_id in reviewed_mutation_ids:
         entry = full.lookup(action_id)
         assert entry is not None

@@ -7,7 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/moodle-fault-com
 scenario="${1:-}"
 validate_scenario "$scenario"
 case "$scenario" in
-  BIZ-01|BIZ-02|CON-01|DB-01|RES-01|NET-01|SEC-01|SEC-02) ;;
+  BIZ-01|BIZ-02|CON-01|DB-01|RES-01|NET-01|SEC-01|SEC-02|DATA-01) ;;
   *)
     echo "Refusing live injection for $scenario: no reviewed injector/reset pair is available. Other scenarios remain offline/shadow-only." >&2
     exit 77
@@ -109,6 +109,16 @@ case "$scenario" in
       sudo install -d -o 1000 -g 1000 -m 0770 '$moodledata_path/synthetic-fixtures'
       sudo chmod 0000 '$moodledata_path/synthetic-fixtures'
       test \"\$(sudo stat -c '%a' '$moodledata_path/synthetic-fixtures')\" = 0
+    "
+    ;;
+
+  DATA-01)
+    # RPO drill (not a thesis7 scenario): accidental deletion of the synthetic fixture namespace on node A.
+    # Requires a running backup schedule (automation/moodle-fixture-backup.sh schedule start) with a good backup.
+    remote moodle-app-a "
+      set -eu
+      sudo /usr/local/sbin/moodle-fixture-rpo list | grep -q '^local_rpo_hb-' || { echo 'DATA-01 needs at least one good backup first' >&2; exit 77; }
+      sudo /usr/local/sbin/moodle-fixture-rpo inject --confirm-staging
     "
     ;;
 

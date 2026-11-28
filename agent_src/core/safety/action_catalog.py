@@ -79,6 +79,10 @@ _ACTION_TYPES: dict[str, ActionType] = {
     "restore_fixture_directory_mode": ActionType.RESTORE_MOODLEDATA_PERMISSION,
     "reconcile_sec02_safe_baseline": ActionType.RESTORE_MOODLEDATA_PERMISSION,
     "verify_efs_write": ActionType.READ_HEALTH,
+    # DATA-01 (RPO drill only): restore the synthetic fixture namespace from the newest good backup (merge).
+    "restore_fixture_namespace_from_backup": ActionType.RUN_ANSIBLE_PLAYBOOK,
+    "reconcile_data01_safe_baseline": ActionType.RUN_ANSIBLE_PLAYBOOK,
+    "verify_fixture_rows_restored": ActionType.READ_HEALTH,
 }
 
 _TARGET_RESOURCE_TYPES: dict[str, set[ResourceType]] = {
@@ -120,6 +124,10 @@ _TARGET_RESOURCE_TYPES: dict[str, set[ResourceType]] = {
     "restore_fixture_directory_mode": {ResourceType.VOLUME},
     "reconcile_sec02_safe_baseline": {ResourceType.VOLUME},
     "verify_efs_write": {ResourceType.VOLUME},
+    # DATA-01 (RPO drill only)
+    "restore_fixture_namespace_from_backup": {ResourceType.DATABASE},
+    "reconcile_data01_safe_baseline": {ResourceType.DATABASE},
+    "verify_fixture_rows_restored": {ResourceType.DATABASE},
 }
 
 
@@ -154,6 +162,13 @@ _S3_3_STAGING_EXECUTION_SCOPES: dict[str, dict[str, str]] = {
         "reconcile_sec02_safe_baseline": "moodledata_synthetic_fixture_directory",
         "verify_efs_write": "moodle-synthetic-transaction",
     },
+    # DATA-01 is not a thesis7 scenario: the RPO drill (accidental deletion -> restore from backup), approval-gated,
+    # scoped to the synthetic fixture namespace local_rpo_hb on node A.
+    "DATA-01": {
+        "restore_fixture_namespace_from_backup": "moodle_fixture_rpo_namespace",
+        "reconcile_data01_safe_baseline": "moodle_fixture_rpo_namespace",
+        "verify_fixture_rows_restored": "moodle_fixture_rpo_namespace",
+    },
 }
 
 # Business / Infrastructure workflow scenarios permitted for staging execution.
@@ -184,6 +199,10 @@ MOODLE_7_SCENARIO_IDS: tuple[str, ...] = (
 # Not thesis7 scenarios. SEC-02 keeps its approval-gated staging path only so
 # the AIHS C0-C3 campaign can be replayed; it has no thesis ground truth.
 AIHS_ONLY_SCENARIO_IDS: tuple[str, ...] = ("SEC-02",)
+
+# Not thesis7 scenarios either. DATA-01 is the RPO drill: the only scenario that loses acknowledged data, so RPO > 0
+# can be measured. Approval-gated staging path, no thesis ground truth.
+RPO_DRILL_SCENARIO_IDS: tuple[str, ...] = ("DATA-01",)
 
 
 # ---------------------------------------------------------------------------
@@ -507,6 +526,42 @@ class ActionCatalog:
             CatalogEntry(
                 action_id="verify_efs_write",
                 description="Test write access to the EFS moodledata mount.",
+                adapter="probe",
+                permission=_verifier_staging_ro,
+                blast_radius="LOW",
+                is_reversible=True,
+                rollback_action=None,
+                idempotent=True,
+                forbidden_in_production=False,
+            ),
+            # DATA-01 (RPO drill only; not a thesis7 scenario)
+            CatalogEntry(
+                action_id="restore_fixture_namespace_from_backup",
+                description="Re-insert the synthetic fixture rows missing since the newest good backup (merge restore).",
+                adapter="ansible",
+                permission=_executor_staging,
+                blast_radius="LOW",
+                is_reversible=True,
+                rollback_action="reconcile_data01_safe_baseline",
+                idempotent=True,
+                forbidden_in_production=True,
+            ),
+            CatalogEntry(
+                action_id="reconcile_data01_safe_baseline",
+                description="Re-apply the reviewed DATA-01 merge restore after partial execution.",
+                action_type=ActionType.RUN_ANSIBLE_PLAYBOOK,
+                adapter="ansible",
+                permission=_executor_staging,
+                blast_radius="LOW",
+                is_reversible=True,
+                rollback_action="restore_fixture_namespace_from_backup",
+                idempotent=True,
+                forbidden_in_production=True,
+                valid_target_resource_types=[ResourceType.DATABASE],
+            ),
+            CatalogEntry(
+                action_id="verify_fixture_rows_restored",
+                description="Read the fixture integrity metric (live rows versus the newest good backup).",
                 adapter="probe",
                 permission=_verifier_staging_ro,
                 blast_radius="LOW",

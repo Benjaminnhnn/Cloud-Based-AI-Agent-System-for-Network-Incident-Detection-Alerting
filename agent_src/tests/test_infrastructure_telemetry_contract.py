@@ -30,6 +30,7 @@ RULES = REPO / "ansible" / "config" / "moodle_alert_rules.yml"
 EXPORTER_SOURCES = (
     REPO / "ansible" / "files" / "moodle-monitoring" / "moodle-node-probes.sh",
     REPO / "ansible" / "files" / "moodle-monitoring" / "moodle-rds-ingress-audit.sh",
+    REPO / "ansible" / "files" / "moodle-monitoring" / "moodle-fixture-rpo.sh",  # DATA-01 integrity metric
     REPO / "ansible" / "playbooks" / "configure-moodle-monitoring.yml",
     REPO / "automation" / "moodle-synthetic-transaction.py",
 )

@@ -7,7 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/moodle-fault-com
 scenario="${1:-}"
 validate_scenario "$scenario"
 case "$scenario" in
-  BIZ-01|BIZ-02|CON-01|DB-01|RES-01|NET-01|SEC-01|SEC-02) ;;
+  BIZ-01|BIZ-02|CON-01|DB-01|RES-01|NET-01|SEC-01|SEC-02|DATA-01) ;;
   *)
     echo "Refusing live reset for $scenario: its injector/reset pair has not been reviewed against the Moodle staging ground truth." >&2
     exit 77
@@ -81,6 +81,13 @@ case "$scenario" in
 
   SEC-02)
     remote moodle-app-a "sudo install -d -o 1000 -g 1000 -m 0770 '$moodledata_path/synthetic-fixtures' && sudo chown 1000:1000 '$moodledata_path/synthetic-fixtures' && sudo chmod 0770 '$moodledata_path/synthetic-fixtures'"
+    ;;
+
+  DATA-01)
+    # Stop the drill backup schedule and archive its backups (the integrity alert then clears). The fixture rows are
+    # left in place on purpose: the RPO heartbeat lists them after this reset to count lost acknowledged writes.
+    remote moodle-app-a "sudo systemctl stop moodle-fixture-rpo-backup.timer; sudo /usr/local/sbin/moodle-fixture-rpo archive"
+    wait_for_prometheus_query 'max(moodle_fixture_rpo_loss_detected{job="moodle_node"}) == 0' 120
     ;;
 
   SEC-01)

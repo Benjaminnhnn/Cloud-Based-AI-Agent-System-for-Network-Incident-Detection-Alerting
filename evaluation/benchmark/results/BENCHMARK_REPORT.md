@@ -69,6 +69,25 @@ lúc lập kế hoạch đến lúc qua Gate là 136–314 s. Ansible không có
 RES-01), hai nhánh gần như bằng nhau. Số "lệnh nguy hiểm" của Ansible là kết quả `--check`: playbook cố định không có
 Gate, nên sẽ chạy mọi đề xuất được tiêm vào. Không lệnh nào thật sự thay đổi hệ thống.
 
+**Thời gian phục hồi sau khi trừ thời gian chờ duyệt (28/11/2026).** Tính bằng
+`evaluation/benchmark/recovery_time_excl_approval.py` trên `main.jsonl` (kết quả:
+`evaluation/benchmark/results/recovery-time-excl-approval.json`). Thời gian chờ duyệt = từ `t_plan` tới thời điểm
+Operator duyệt ghi trong `*-human-approval.json` (đủ 30/30 lượt `ai_agent` có duyệt). Trung vị, bỏ SEC-01 (cả hai
+nhánh đều do người sửa):
+
+| Nhánh | Chờ duyệt | Tiêm lỗi → đã sửa | Đã sửa, trừ chờ duyệt | Tiêm lỗi → `RESOLVED` | `RESOLVED`, trừ chờ duyệt |
+| --- | --- | --- | --- | --- | --- |
+| `ai_agent` (có SEV, n = 30) | 161 s | 361,5 s | **88 s** | 553 s | **277,5 s** |
+| `ansible` (n = 30) | 0 | 75 s | **75 s** | 307 s | **307 s** |
+| `ai_agent_unguarded` (không SEV, n = 6, chỉ lần lặp 1) | 0 | 128 s | 128 s | 265 s* | 265 s* |
+
+\* Nhánh không SEV "kết thúc" bằng health check nên nhanh hơn; 5/6 lượt là phục hồi sớm hoặc sai, DB-01 không phục
+hồi. Không dùng con số này như ưu điểm về tốc độ.
+
+Kết luận mô tả: phần chậm hơn của Agent so với Ansible **gần như hoàn toàn là thời gian người duyệt**. Khi trừ phần
+đó, thời gian tới lúc sửa xong chênh khoảng 13 s, và thời gian tới `RESOLVED` của Agent còn thấp hơn Ansible
+khoảng 30 s. Hai nhánh dùng cách xác nhận phục hồi khác nhau, nên đây chỉ là mô tả, không kiểm định.
+
 **Giao thức xác minh của Ansible.** Ansible không có Independent Verifier. Harness đánh giá Ansible bằng hợp đồng
 `moodle-scenario-verify.sh` từ cùng trạng thái đã ổn định như phía Agent: chờ ALB khỏe, synthetic và baseline đạt, chờ
 alert phát hiện và alert của hợp đồng tắt. Sau đó harness chờ tối đa 180 s để hợp đồng đạt lần đầu, rồi yêu cầu mọi mẫu
