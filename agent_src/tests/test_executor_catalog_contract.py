@@ -141,3 +141,16 @@ def test_biz01_host_branch_refuses_during_an_upgrade() -> None:
 def test_sec01_is_never_executable() -> None:
     assert not any(scenario == "SEC-01" for scenario, _, _ in _api_catalog())
     assert "SEC-01" not in _forced_command_map().values()
+
+
+def test_every_executor_scope_is_declared_in_the_staging_profile() -> None:
+    """The Agent validates executor receipts against the profile's executor_scopes.
+
+    Live 29/11/2026: DATA-01's scope was missing from staging.json, so the executor's honest receipt
+    (completed_nodes ["a"]) was rejected as ``invalid_response`` after the Operator had approved.
+    """
+    from core.environment_profile import load_environment_profile
+
+    profile = load_environment_profile(REPO / "agent_src/config/environment_profiles/staging.json")
+    for (scenario_id, action_id, scope), nodes in _api_catalog().items():
+        assert set(nodes) <= profile.executor_nodes(scope), (scenario_id, action_id, scope)

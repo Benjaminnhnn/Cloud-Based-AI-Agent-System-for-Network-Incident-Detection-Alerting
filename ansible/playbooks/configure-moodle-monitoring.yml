@@ -233,7 +233,8 @@
             Description=Periodic DATA-01 fixture backup (started only during an RPO drill)
 
             [Timer]
-            OnActiveSec=1s
+            # No OnActiveSec: a daemon-reload re-fires an elapsed OnActiveSec (live 29/11/2026, several backups
+            # seconds apart). `moodle-fixture-backup.sh schedule start` takes the first backup itself.
             OnUnitActiveSec={{ moodle_fixture_backup_interval | default('300s') }}
             AccuracySec=1s
             Unit=moodle-fixture-rpo-backup.service
@@ -246,12 +247,14 @@
         state: restarted
         daemon_reload: true
 
-    - name: Keep the DATA-01 backup timer stopped outside a drill
+    # Never `state: stopped` here: the drill reruns this playbook to switch the Agent live, and stopping the timer
+    # then ended the backup schedule mid-drill (live 29/11/2026). The timer has no [Install] section, so it never
+    # starts on boot; `moodle-fault-reset.sh DATA-01` stops it after every drill.
+    - name: Keep the DATA-01 backup timer out of boot (started only by a drill)
       tags: [moodle_node_probes, moodle_fixture_rpo]
       ansible.builtin.systemd:
         name: moodle-fixture-rpo-backup.timer
         enabled: false
-        state: stopped
         daemon_reload: true
 
     - name: Remove legacy synthetic timer from application nodes

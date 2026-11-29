@@ -71,3 +71,24 @@ def test_exact_evidence_yields_one_data01_candidate_that_still_needs_approval():
 def test_inexact_evidence_never_produces_a_restore(change):
     _, proposal = _plan(_evidence(**change))
     assert proposal is None
+
+
+def test_monitoring_playbook_never_stops_the_backup_timer_mid_drill() -> None:
+    """Live 29/11/2026: the drill reruns this playbook to switch the Agent live; ``state: stopped`` ended the
+    backup schedule, and OnActiveSec re-fired on every daemon-reload."""
+    import yaml
+    from pathlib import Path
+
+    repo = Path(__file__).resolve().parents[2]
+    playbook = repo / "ansible/playbooks/configure-moodle-monitoring.yml"
+    tasks = [t for play in yaml.safe_load(playbook.read_text(encoding="utf-8")) for t in play.get("tasks", [])]
+    for task in tasks:
+        unit = task.get("ansible.builtin.systemd") or {}
+        if unit.get("name") == "moodle-fixture-rpo-backup.timer":
+            assert "state" not in unit
+    units = next(t for t in tasks if t.get("name") == "Install DATA-01 fixture units")["loop"]
+    timer = next(u["content"] for u in units if u["name"] == "moodle-fixture-rpo-backup.timer")
+    assert not any(line.startswith("OnActiveSec") for line in timer.splitlines())
+    assert "[Install]" not in timer
+    wrapper = (repo / "automation/moodle-fixture-backup.sh").read_text(encoding="utf-8")
+    assert "systemctl start moodle-fixture-rpo-backup.service && sudo systemctl start moodle-fixture-rpo-backup.timer" in wrapper

@@ -15,7 +15,8 @@
     "staging_moodle_nodes": ["a", "b"],
     "moodle-app-b": ["b"],
     "moodledata_synthetic_fixture_directory": ["a"],
-    "staging_moodle_app": ["a"]
+    "staging_moodle_app": ["a"],
+    "moodle_fixture_rpo_namespace": ["a"]
   },
   "containers": {
     "web": "release-moodle-web-1",

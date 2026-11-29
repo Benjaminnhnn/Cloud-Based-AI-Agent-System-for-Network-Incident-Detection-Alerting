@@ -47,7 +47,7 @@ case "$1" in
   restore) remote "$node" "sudo $tool restore ${2:-merge} ${3:-}" ;;
   schedule)
     if [[ "$2" == start ]]; then
-      remote "$node" "sudo systemctl start moodle-fixture-rpo-backup.timer && systemctl is-active moodle-fixture-rpo-backup.timer"
+      remote "$node" "sudo systemctl start moodle-fixture-rpo-backup.service && sudo systemctl start moodle-fixture-rpo-backup.timer && systemctl is-active moodle-fixture-rpo-backup.timer"
     else
       remote "$node" "sudo systemctl stop moodle-fixture-rpo-backup.timer; ! systemctl is-active --quiet moodle-fixture-rpo-backup.timer"
     fi
